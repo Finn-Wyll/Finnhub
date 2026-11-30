@@ -29,6 +29,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useQuery } from '../hooks/useQuery';
 import { clock } from '../lib/format';
 import { enter, prefersReducedMotion, springs } from '../lib/motion';
+import { isMacSafari } from '../lib/browser';
 import { SOURCE_ORDER, SOURCES, useVidfast, vidfastUrl, type Source } from '../lib/vidfast';
 import NotFound from './NotFound';
 
@@ -417,6 +418,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   // Sound hint: the embed started muted (the browser refused sound); M inside it unmutes without a click.
   const mutedHint = playingNow && keysInEmbed && status.muted === true && !notice;
   const hintRef = useRef<HTMLDivElement>(null);
+  const [macSafari] = useState(isMacSafari);
   useEffect(() => {
     if (!mutedHint || !hintRef.current) return;
     const anim = enter(hintRef.current, { distance: -8 });
@@ -749,12 +751,29 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         </div>
       )}
 
-      {mutedHint && (
-        <div ref={hintRef} className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full py-2 pl-2 pr-4 md:top-6" role="status">
-          <kbd className="grid size-7 place-items-center rounded-[8px] bg-white/16 font-sans text-sm font-semibold">M</kbd>
-          <span className="text-sm">Press M to turn on sound</span>
-        </div>
-      )}
+      {mutedHint &&
+        (macSafari ? (
+          // Safari on a Mac: also say how to start with sound every time (its per-site Auto-Play setting).
+          <div
+            ref={hintRef}
+            className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 w-[min(92vw,440px)] -translate-x-1/2 rounded-[var(--radius-panel)] px-4 py-3 md:top-6"
+            role="status"
+          >
+            <p className="flex items-center gap-2.5 text-sm font-medium">
+              <kbd className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-white/16 font-sans text-sm font-semibold">M</kbd>
+              Press M to turn on sound
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-white/75">
+              To start with sound every time, choose Safari &gt; Settings for This Website&hellip;, then set Auto-Play to Allow All Auto-Play and reload. The steps are
+              also in Settings.
+            </p>
+          </div>
+        ) : (
+          <div ref={hintRef} className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full py-2 pl-2 pr-4 md:top-6" role="status">
+            <kbd className="grid size-7 place-items-center rounded-[8px] bg-white/16 font-sans text-sm font-semibold">M</kbd>
+            <span className="text-sm">Press M to turn on sound</span>
+          </div>
+        ))}
 
       {showChip && (
         <div ref={chipRef} className="glass-dark absolute bottom-32 left-4 z-30 flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 md:left-6">

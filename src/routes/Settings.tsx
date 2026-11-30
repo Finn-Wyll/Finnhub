@@ -1,9 +1,10 @@
-import { Desktop, Moon, Sun } from '@phosphor-icons/react';
+import { Desktop, Moon, SpeakerHigh, Sun } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useApp, useWatchlist, type ThemePref } from '../app-context';
 import { Button } from '../components/Button';
 import { KeyForm } from '../components/KeyForm';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { isMacSafari } from '../lib/browser';
 
 const THEMES: { value: ThemePref; label: string; icon: typeof Sun }[] = [
   { value: 'system', label: 'System', icon: Desktop },
@@ -16,6 +17,9 @@ export default function Settings() {
   const { entries } = useWatchlist();
   const [replacing, setReplacing] = useState(false);
   useDocumentTitle('Settings');
+
+  const safari = isMacSafari();
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this website';
 
   const masked = credential ? `${credential.slice(0, 6)}…${credential.slice(-4)}` : '';
 
@@ -43,6 +47,40 @@ export default function Settings() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section aria-labelledby="sound" className="mt-6 rounded-[var(--radius-panel)] border border-line bg-surface p-6">
+        <h2 id="sound" className="flex items-center gap-2 text-lg font-semibold">
+          <SpeakerHigh size={20} aria-hidden />
+          Sound in Safari
+        </h2>
+        {safari && <p className="mt-2 text-sm font-medium text-accent-text">You are using Safari, so this applies to you.</p>}
+        <p className="mt-2 max-w-[65ch] text-text-2">
+          Safari on a Mac starts videos muted. Press <kbd className="rounded-md border border-line-strong px-1.5 font-mono text-sm text-text">M</kbd> while
+          a video plays to turn the sound on, or allow sound for this site once:
+        </p>
+        <ol className="mt-4 grid max-w-[65ch] gap-3 text-text-2">
+          {[
+            <>
+              With Finnhub open in Safari, choose <span className="font-medium text-text">Safari &gt; Settings for {host}&hellip;</span> in the menu bar. You
+              can also right-click the address bar and choose <span className="font-medium text-text">Settings for This Website&hellip;</span>
+            </>,
+            <>
+              Set <span className="font-medium text-text">Auto-Play</span> to <span className="font-medium text-text">Allow All Auto-Play</span>.
+            </>,
+            <>Reload the page. Videos now start with sound.</>,
+          ].map((step, i) => (
+            <li key={i} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-3">
+              <span className="grid size-7 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-text tnum" aria-hidden>
+                {i + 1}
+              </span>
+              <span className="pt-0.5">{step}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 max-w-[65ch] text-sm text-text-3">
+          Chrome and Edge start with sound once you have clicked anywhere on the page. iPhone and iPad have no such setting, so videos there start muted.
+        </p>
       </section>
 
       <section aria-labelledby="tmdb" className="mt-6 rounded-[var(--radius-panel)] border border-line bg-surface p-6">
