@@ -69,6 +69,8 @@ const SUBTITLES = [
  * whether or not its page ever loaded (a host that is down never fires the iframe's load).
  */
 const NO_ANSWER_MS = 25000;
+/** After this long loading, say that it can take a while (and that pressing play again will not help). */
+const SLOW_LOAD_MS = 10000;
 /** Skips and scrubs that land within this window are combined into one reload. */
 const SEEK_SETTLE_MS = 600;
 
@@ -140,6 +142,8 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingSeek, setPendingSeek] = useState<number | null>(null);
   const [problem, setProblem] = useState<'unavailable' | 'stuck' | null>(null);
+  // The session whose embed page has loaded (for the loading stage shown to the viewer).
+  const [loadedN, setLoadedN] = useState<number | null>(null);
   // The session whose embed has reported `play` at least once.
   const [playedN, setPlayedN] = useState<number | null>(null);
   const sessionRef = useRef(session.n);
@@ -232,6 +236,20 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   const starting = wantPlay && !problem && !hasPlayed;
   // Playing now, as reported; paused from the embed's own keys leaves the embed loaded.
   const playingNow = wantPlay && hasPlayed && status.playing;
+  // Loading feedback: which stage we are in, and whether it is taking a while.
+  const loadStage: 'connecting' | 'loading' | 'starting' = loadedN !== session.n ? 'connecting' : !status.ready ? 'loading' : 'starting';
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!starting) return;
+    const t = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
+    return () => window.clearTimeout(t);
+  }, [starting, session.n]);
+  // Pressing play while loading must not restart the load (each press used to start it over);
+  // it nudges the status text instead, so the press is acknowledged.
+  const [nudge, setNudge] = useState(0);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<SVGSVGElement>(null);
 
   // An embed that never reports is stuck (slow, or its host is down): fall back or offer a retry
   // rather than showing "Starting" forever.
@@ -309,9 +327,35 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
     };
   }, [flash]);
 
+  // Loading ring: an indeterminate spin while starting (static under reduced motion).
+  useEffect(() => {
+    const el = ringRef.current;
+    if (!starting || !el || prefersReducedMotion()) return;
+    const anim = animate(el, { rotate: '1turn', duration: 1100, ease: 'linear', loop: true });
+    return () => {
+      anim.revert();
+    };
+  }, [starting]);
+  // A press while loading: the status line pulses to acknowledge it.
+  useEffect(() => {
+    const el = statusRef.current;
+    if (!nudge || !el) return;
+    const anim = prefersReducedMotion()
+      ? animate(el, { opacity: [0.5, 1], duration: 300, ease: 'linear' })
+      : animate(el, { scale: [1.08, 1], ease: springs.snappy() });
+    return () => {
+      anim.revert();
+    };
+  }, [nudge]);
+
   const clampTime = (t: number) => Math.max(0, dur ? Math.min(dur - 1, t) : t);
 
   const togglePlay = () => {
+    if (starting) {
+      setNudge((n) => n + 1);
+      wake();
+      return;
+    }
     if (playingNow) {
       // Pausing unloads the embed; the last reported position is kept for the next play.
       setWantPlay(false);
@@ -467,6 +511,14 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   const subtitle = type === 'tv' ? `S${season} E${episode}${ep ? `  ${ep.name}` : ''}` : title?.year ? String(title.year) : '';
   const still = ep?.stillPath ?? title?.backdropPath ?? null;
   const transportLabel = playingNow ? 'Pause' : 'Play';
+  const loadLabel =
+    loadStage === 'connecting'
+      ? `Connecting to ${SOURCES[source].label}…`
+      : loadStage === 'loading'
+        ? 'Loading the video…'
+        : target >= 1
+          ? `Starting at ${clock(target)}…`
+          : 'Starting…';
 
   const nextLink = nextHref && (
     <Link
@@ -508,6 +560,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
               src={src}
               // Focusable only by script (see keysInEmbed); never by Tab or pointer.
               tabIndex={-1}
+              onLoad={() => setLoadedN(session.n)}
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               referrerPolicy="origin"
               className={`pointer-events-none absolute inset-0 size-full border-0 bg-black ${showing ? '' : 'opacity-0'}`}
@@ -526,19 +579,13 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         onDoubleClick={() => void toggleFullscreen()}
       />
 
-      {/* Starting: the embed is loading or seeking to the requested second. */}
+      {/* Loading status under the transport: which stage, and reassurance when it is slow. */}
       {starting && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden>
-          <div className="mt-36 flex flex-col items-center gap-3">
-            <div className="skeleton h-1 w-40 overflow-hidden rounded-full opacity-70" />
-            <p className="text-sm text-white/70">
-              {target >= 1 ? (
-                <>
-                  Starting at <span className="tnum">{clock(target)}</span>
-                </>
-              ) : (
-                'Starting…'
-              )}
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(50%+64px)] flex justify-center px-6" aria-hidden>
+          <div ref={statusRef} className="text-center">
+            <p className="text-[0.9375rem] font-medium text-white">{loadLabel}</p>
+            <p className={`mt-1 text-sm text-white/65 transition-opacity duration-300 ${slow ? 'opacity-100' : 'opacity-0'}`}>
+              This can take up to 30 seconds. No need to press play again.
             </p>
           </div>
         </div>
@@ -595,9 +642,19 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
                 10
               </span>
             </ControlButton>
-            <ControlButton label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
-              {playingNow ? <Pause size={34} weight="fill" aria-hidden /> : <Play size={34} weight="fill" aria-hidden />}
-            </ControlButton>
+            {starting ? (
+              <ControlButton label="Loading, please wait" size="xl" onClick={togglePlay} aria-busy className="cursor-progress bg-white/10 backdrop-blur-xl">
+                <svg ref={ringRef} viewBox="0 0 72 72" className="absolute inset-0 size-full" aria-hidden>
+                  <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
+                  <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray="52 156" />
+                </svg>
+                <Play size={30} weight="fill" className="opacity-35" aria-hidden />
+              </ControlButton>
+            ) : (
+              <ControlButton label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
+                {playingNow ? <Pause size={34} weight="fill" aria-hidden /> : <Play size={34} weight="fill" aria-hidden />}
+              </ControlButton>
+            )}
             <ControlButton label="Forward 10 seconds" size="lg" onClick={() => skip(10)} className="bg-black/25 backdrop-blur-md">
               <ArrowClockwise size={32} aria-hidden />
               <span className="absolute pt-0.5 text-[10px] font-semibold tnum" aria-hidden>
@@ -675,8 +732,8 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
           </div>
 
           <div className="mt-2 flex items-center gap-1 md:gap-2">
-            <ControlButton label={transportLabel} onClick={togglePlay}>
-              {playingNow ? <Pause size={22} weight="fill" aria-hidden /> : <Play size={22} weight="fill" aria-hidden />}
+            <ControlButton label={starting ? 'Loading, please wait' : transportLabel} onClick={togglePlay} aria-busy={starting || undefined} className={starting ? 'cursor-progress' : ''}>
+              {playingNow ? <Pause size={22} weight="fill" aria-hidden /> : <Play size={22} weight="fill" className={starting ? 'opacity-35' : ''} aria-hidden />}
             </ControlButton>
             {nextLink}
 
@@ -820,7 +877,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
           : problem === 'stuck'
             ? 'The player is not responding.'
             : starting
-              ? 'Loading player…'
+              ? loadLabel
               : playingNow
                 ? 'Playing'
                 : 'Paused'}

@@ -49,7 +49,8 @@ const FAKE_VIDFAST = `<!doctype html><body style="margin:0;background:#000"><scr
   // 1002 fails on VidFast only (to exercise the fallback to VidCore); 1004 fails everywhere.
   if ((id === '1002' && location.host === 'vidfast.vc') || id === '1004') parent.postMessage({ event: 'status', data: 404 }, '*');
   else {
-    setTimeout(() => { playing = true; ev('play'); }, 300);
+    // Movie 1006 is slow to start, to test the loading feedback.
+    setTimeout(() => { playing = true; ev('play'); }, id === '1006' ? 4000 : 300);
     setInterval(() => { if (playing) { t += 1; ev('timeupdate'); } }, 1000);
     // MEDIA_DATA: its whole progress store. The fake reports 10:00 watched of whatever is open.
     setTimeout(() => {
@@ -189,6 +190,17 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   assert((await startAt()) === 600 && await p.getByText('Resumed at').isVisible(), 'player resumes at the saved time');
   await p.getByRole('button', { name: 'Start Over' }).click(); await p.waitForTimeout(500);
   assert(new URL(await embedSrc()).searchParams.get('startAt') === '0.1' && !(await p.getByText('Resumed at').isVisible()), 'Start Over reloads from the beginning (startAt=0.1, as 0 means unset)');
+  // Loading feedback: pressing play while a video loads must not restart the load
+  await p.goto(base + '/watch/movie/1006'); await p.waitForTimeout(400);
+  await p.locator('button[aria-label="Play"]').first().click(); await p.waitForTimeout(900);
+  const loadingSrc = await embedSrc();
+  const loadingFrame = await p.locator('iframe').elementHandle();
+  await p.locator('button[aria-label="Loading, please wait"]').first().click(); await p.waitForTimeout(200);
+  await p.mouse.click(640, 250); await p.waitForTimeout(200);
+  await p.keyboard.press('k'); await p.waitForTimeout(200);
+  assert((await embedSrc()) === loadingSrc && await loadingFrame.evaluate((f) => f.isConnected) && /Loading the video|Starting|Connecting to VidFast/.test(await p.locator('main, body').first().innerText()), 'pressing play while loading does not restart it, and the stage is shown');
+  await p.waitForTimeout(3500);
+  assert(await p.locator('button[aria-label="Pause"]').first().isVisible() && (await loadingFrame.evaluate((f) => f.isConnected)), 'the same load then plays');
   // Second source: VidCore. A title VidFast cannot play falls back to it automatically.
   await p.goto(base + '/watch/movie/1002'); await p.waitForTimeout(500);
   await p.locator('button[aria-label="Play"]').first().click(); await p.waitForTimeout(1800);
