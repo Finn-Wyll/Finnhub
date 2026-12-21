@@ -6,6 +6,7 @@ import {
   ArrowsOut,
   ClockClockwise,
   ClockCounterClockwise,
+  CaretUp,
   ClosedCaptioning,
   HardDrives,
   Pause,
@@ -30,6 +31,7 @@ import { useQuery } from '../hooks/useQuery';
 import { clock } from '../lib/format';
 import { enter, prefersReducedMotion, springs } from '../lib/motion';
 import { isMacSafari } from '../lib/browser';
+import { isTV } from '../lib/input';
 import { SOURCE_ORDER, SOURCES, useVidfast, vidfastUrl, type Source } from '../lib/vidfast';
 import NotFound from './NotFound';
 
@@ -433,10 +435,90 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   // Keyboard focus goes to the embed while it plays and nothing of ours is open, so the
   // viewer's keys act on it natively. Clicking anywhere on our page takes focus back.
   const [keysInEmbed, setKeysInEmbed] = useState(false);
+  // On a TV the remote must stay on our controls: once inside the embed's frame it could not get back out.
+  const [tv] = useState(isTV);
   useEffect(() => {
-    if (!playingNow || menu !== null || sheet || problem) return;
+    if (tv || !playingNow || menu !== null || sheet || problem) return;
     frameRef.current?.focus({ preventScroll: true });
-  }, [playingNow, menu, sheet, problem, session.n]);
+  }, [tv, playingNow, menu, sheet, problem, session.n]);
+
+  // TV: keep D-pad focus on something useful. The centre button is replaced as it switches between
+  // loading and play/pause, so put focus back on it whenever focus has fallen off the page.
+  const centreBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!tv || menu !== null || sheet) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || a === root.current) centreBtn.current?.focus({ preventScroll: true });
+  });
+
+  // TV sound: the embed starts muted (TV browsers refuse sound without a press inside it), and its
+  // own Up key raises the volume and unmutes. Pressing "Turn On Sound" lends the embed focus for
+  // that key press. Once sound is on, the remote stays with the embed ("remote mode"): its own
+  // left/right seek and up/down volume work there without reloading, so the sound stays on (every
+  // reload starts muted again). Back returns to our controls: lending focus adds one history step,
+  // so the remote's Back pops that step instead of leaving the player.
+  const [soundStep, setSoundStep] = useState<'ask' | 'press-up' | 'remote' | null>(null);
+  const soundBtn = useRef<HTMLButtonElement>(null);
+  // The remote-mode tip shows for a few seconds, then gets out of the way of the video.
+  const [remoteTip, setRemoteTip] = useState(false);
+  const asked = useRef(0);
+  const leaveRemote = useCallback(() => {
+    setSoundStep(null);
+    centreBtn.current?.focus({ preventScroll: true });
+  }, []);
+  const lendFocus = () => {
+    setSoundStep('press-up');
+    try {
+      window.history.pushState({ ...window.history.state, finnhubRemote: true }, '');
+    } catch {
+      /* without the extra step Back leaves the player, which is still a way out */
+    }
+    frameRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (soundStep !== 'press-up') return;
+    if (status.muted === false) {
+      setSoundStep('remote');
+      return;
+    }
+    // No Up within a few seconds: take the remote back (and drop the extra history step).
+    const t = window.setTimeout(() => {
+      if (window.history.state?.finnhubRemote) window.history.back();
+      else leaveRemote();
+    }, 8000);
+    return () => window.clearTimeout(t);
+  }, [soundStep, status.muted, leaveRemote]);
+  useEffect(() => {
+    if (!tv) return;
+    const onPop = () => {
+      if (soundStepRef.current === 'press-up' || soundStepRef.current === 'remote') leaveRemote();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [tv, leaveRemote]);
+  const soundStepRef = useRef(soundStep);
+  soundStepRef.current = soundStep;
+  // A new embed (after a skip or pause) starts muted again: offer sound again, but only the first
+  // offer takes focus, so it never pulls the remote away from what the viewer was doing.
+  useEffect(() => {
+    if (tv && soundStep === null && playingNow && status.muted === true) setSoundStep('ask');
+    if (soundStep === 'ask' && status.muted === false) setSoundStep(null);
+  }, [tv, soundStep, playingNow, status.muted]);
+  useEffect(() => {
+    if (soundStep !== 'ask') return;
+    if (asked.current++ === 0) soundBtn.current?.focus({ preventScroll: true });
+  }, [soundStep]);
+  useEffect(() => {
+    if (soundStep !== 'remote') return;
+    setRemoteTip(true);
+    const t = window.setTimeout(() => setRemoteTip(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [soundStep]);
+  // Leaving remote mode any other way (a new session) drops the extra history step too.
+  useEffect(() => {
+    if (soundStep === 'remote' && !wantPlay && window.history.state?.finnhubRemote) window.history.back();
+  }, [soundStep, wantPlay]);
+
   useEffect(() => {
     const check = () => window.setTimeout(() => setKeysInEmbed(!!frameRef.current && document.activeElement === frameRef.current), 0);
     window.addEventListener('blur', check);
@@ -460,7 +542,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   }, [notice]);
 
   // Sound hint: the embed started muted (the browser refused sound); M inside it unmutes without a click.
-  const mutedHint = playingNow && keysInEmbed && status.muted === true && !notice;
+  const mutedHint = !tv && playingNow && keysInEmbed && status.muted === true && !notice;
   const hintRef = useRef<HTMLDivElement>(null);
   const [macSafari] = useState(isMacSafari);
   useEffect(() => {
@@ -472,7 +554,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   }, [mutedHint]);
 
   // Keyboard shortcuts, YouTube/Apple TV style. While the embed has focus, keys go to it instead.
-  const current = { togglePlay, skip, toggleFullscreen, type, nextHref };
+  const current = { togglePlay, skip, toggleFullscreen, type, nextHref, tv, playing: playingNow };
   const keys = useRef(current);
   keys.current = current;
   useEffect(() => {
@@ -482,7 +564,20 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
       if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && (e.target as HTMLInputElement).type !== 'range')) return;
       const k = e.key.toLowerCase();
       const a = keys.current;
-      if (k === ' ' || k === 'k') {
+      // Remote and keyboard media keys.
+      if (e.key === 'MediaPlayPause' || e.key === 'MediaPlay' || e.key === 'MediaPause') {
+        if (e.key === 'MediaPlayPause' || (e.key === 'MediaPlay') !== a.playing) a.togglePlay();
+      } else if (e.key === 'MediaFastForward') a.skip(10);
+      else if (e.key === 'MediaRewind') a.skip(-10);
+      else if (e.key === 'MediaTrackNext' && a.nextHref) navigate(a.nextHref, { replace: true });
+      // On a TV the arrows move between controls (spatial navigation), so they do not skip,
+      // except left/right on the timeline, which skip as on a TV app.
+      else if (a.tv && k.startsWith('arrow')) {
+        const onTimeline = tag === 'INPUT' && (e.target as HTMLInputElement).type === 'range';
+        if (!onTimeline || (k !== 'arrowleft' && k !== 'arrowright')) return;
+        a.skip(k === 'arrowleft' ? -10 : 10);
+      }
+      else if (k === ' ' || k === 'k') {
         if (tag === 'BUTTON' && k === ' ') return; // let focused buttons activate
         a.togglePlay();
       } else if (k === 'arrowleft' || k === 'j') a.skip(-10);
@@ -498,6 +593,23 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navigate, wake]);
+
+  // TV: while the controls are hidden, the first D-pad press only brings them back (it does not also
+  // move focus or press whatever happens to be focused), as on a TV app.
+  const hiddenRef = useRef(false);
+  hiddenRef.current = !chromeVisible;
+  useEffect(() => {
+    if (!tv) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!hiddenRef.current || !/^(Arrow|Enter$)/.test(e.key)) return;
+      if ((document.activeElement as HTMLElement | null)?.closest('[data-keep-keys]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      wake();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [tv, wake]);
 
   if (error) {
     return (
@@ -535,6 +647,8 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   return (
     <div
       ref={root}
+      // Desktop: the arrow keys skip, so page-wide spatial navigation stays out of the player.
+      data-spatial={tv ? undefined : 'off'}
       onPointerMove={wake}
       onPointerDown={wake}
       className={`fixed inset-0 z-50 select-none overflow-hidden bg-[#08080a] text-white [color-scheme:dark] ${chromeVisible ? '' : 'cursor-none'}`}
@@ -643,7 +757,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
               </span>
             </ControlButton>
             {starting ? (
-              <ControlButton label="Loading, please wait" size="xl" onClick={togglePlay} aria-busy className="cursor-progress bg-white/10 backdrop-blur-xl">
+              <ControlButton ref={centreBtn} label="Loading, please wait" size="xl" onClick={togglePlay} aria-busy className="cursor-progress bg-white/10 backdrop-blur-xl">
                 <svg ref={ringRef} viewBox="0 0 72 72" className="absolute inset-0 size-full" aria-hidden>
                   <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
                   <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray="52 156" />
@@ -651,7 +765,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
                 <Play size={30} weight="fill" className="opacity-35" aria-hidden />
               </ControlButton>
             ) : (
-              <ControlButton label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
+              <ControlButton ref={centreBtn} label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
                 {playingNow ? <Pause size={34} weight="fill" aria-hidden /> : <Play size={34} weight="fill" aria-hidden />}
               </ControlButton>
             )}
@@ -805,6 +919,39 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
       {notice && (
         <div ref={noticeRef} className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 w-max max-w-[min(92vw,520px)] -translate-x-1/2 rounded-full px-4 py-2 text-center text-sm md:top-6" role="status">
           {notice}
+        </div>
+      )}
+
+      {tv && soundStep && (soundStep !== 'remote' || remoteTip) && (
+        <div
+          data-keep-keys
+          className="glass-dark absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-3 rounded-full py-2 pl-2 pr-5 md:top-6"
+          role="status"
+        >
+          {soundStep === 'ask' ? (
+            <>
+              <button
+                ref={soundBtn}
+                type="button"
+                onClick={lendFocus}
+                className="press h-10 rounded-full bg-white px-4 text-sm font-semibold text-zinc-900"
+              >
+                Turn On Sound
+              </button>
+              <span className="text-sm text-white/80">The video started muted.</span>
+            </>
+          ) : soundStep === 'press-up' ? (
+            <>
+              <span className="grid size-10 place-items-center rounded-full bg-white/16" aria-hidden>
+                <CaretUp size={20} weight="bold" />
+              </span>
+              <span className="text-sm font-medium">Now press up on your remote</span>
+            </>
+          ) : (
+            <span className="px-3 py-2 text-sm font-medium">
+              Left and right seek, up and down change the volume. Press Back for the controls.
+            </span>
+          )}
         </div>
       )}
 

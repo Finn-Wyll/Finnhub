@@ -76,7 +76,7 @@ export function Rail({ title, href, children, id }: Props) {
       </div>
       <div
         ref={track}
-        className="rail relative mt-4 flex gap-3 overflow-x-auto px-4 pb-2 [--rail-pad:16px] md:gap-4 md:px-12 md:[--rail-pad:48px] min-[1696px]:px-[calc((100vw-1600px)/2+48px)]"
+        className="rail relative mt-1 flex gap-3 overflow-x-auto px-4 pb-3 pt-3 [--rail-pad:16px] md:gap-4 md:px-12 md:[--rail-pad:48px] min-[1696px]:px-[calc((100vw-1600px)/2+48px)]"
       >
         {children}
       </div>

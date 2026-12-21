@@ -6,7 +6,7 @@ import { useWatchlist } from '../app-context';
 import { prefersReducedMotion, springs } from '../lib/motion';
 import { Button } from './Button';
 
-export function WatchlistButton({ item, size = 'lg' }: { item: TitleSummary; size?: 'md' | 'lg' }) {
+export function WatchlistButton({ item, size = 'lg' }: { item: TitleSummary; size?: 'sm' | 'md' | 'lg' }) {
   const { has, toggle } = useWatchlist();
   const icon = useRef<HTMLSpanElement>(null);
   const saved = has(item);
@@ -26,7 +26,7 @@ export function WatchlistButton({ item, size = 'lg' }: { item: TitleSummary; siz
       aria-pressed={saved}
       icon={
         <span ref={icon} className="inline-grid">
-          {saved ? <Check size={18} weight="bold" aria-hidden /> : <Plus size={18} weight="bold" aria-hidden />}
+          {saved ? <Check size={size === 'sm' ? 14 : 18} weight="bold" aria-hidden /> : <Plus size={size === 'sm' ? 14 : 18} weight="bold" aria-hidden />}
         </span>
       }
     >

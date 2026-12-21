@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { usePreview } from './TitlePreview';
 import { Link } from 'react-router-dom';
 import type { TitleSummary } from '../core/models';
 import { Img } from './Img';
@@ -15,13 +16,19 @@ interface Props {
 }
 
 export const PosterCard = memo(function PosterCard({ item, priority, widthClass = '', showType }: Props) {
+  const preview = usePreview();
   return (
     <Link
       to={titleHref(item)}
-      className={`group/card press relative block shrink-0 rounded-[var(--radius-card)] ${widthClass}`}
+      className={`poster-card group/card press relative block shrink-0 rounded-[var(--radius-card)] ${widthClass}`}
       data-enter
+      // Dwell to preview: mouse hover, or D-pad/keyboard focus (TVs have no hover).
+      onPointerEnter={(e) => e.pointerType === 'mouse' && preview.hover(item, e.currentTarget)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && preview.leave()}
+      onFocus={(e) => preview.focus(item, e.currentTarget)}
+      onBlur={preview.blur}
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
+      <div className="poster-art relative aspect-[2/3] overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
         <Img
           path={item.posterPath}
           size="w342"

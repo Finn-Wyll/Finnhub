@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration, useLocation } from 'react-router-dom';
 import { AppProvider, useApp } from './app-context';
 import { TabBar, TopNav } from './components/Nav';
+import { PreviewProvider } from './components/TitlePreview';
 import Home from './routes/Home';
 import NotFound from './routes/NotFound';
 import Onboarding from './routes/Onboarding';
@@ -26,6 +27,7 @@ function Shell() {
   }, [pathname]);
   return (
     <Gate>
+      <PreviewProvider>
       <div id="top-sentinel" className="absolute inset-x-0 top-0 h-2" aria-hidden />
       <TopNav />
       <main id="main" tabIndex={-1} className="min-h-[100dvh] pb-24 outline-none md:pb-0">
@@ -38,6 +40,7 @@ function Shell() {
       </footer>
       <TabBar />
       <ScrollRestoration />
+      </PreviewProvider>
     </Gate>
   );
 }

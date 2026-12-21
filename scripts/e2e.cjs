@@ -45,6 +45,8 @@ const FAKE_VIDFAST = `<!doctype html><body style="margin:0;background:#000"><scr
     else if (k.code === 'ArrowRight') { t += 10; ev('seeked'); }
     else if (k.code === 'ArrowLeft') { t = Math.max(0, t - 10); ev('seeked'); }
     else if (k.code === 'KeyM') { muted = !muted; ev('timeupdate'); }
+    // Like VidFast: Up raises the volume, which also unmutes.
+    else if (k.code === 'ArrowUp') { muted = false; ev('timeupdate'); }
   });
   // 1002 fails on VidFast only (to exercise the fallback to VidCore); 1004 fails everywhere.
   if ((id === '1002' && location.host === 'vidfast.vc') || id === '1004') parent.postMessage({ event: 'status', data: 404 }, '*');
@@ -201,6 +203,56 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   assert((await embedSrc()) === loadingSrc && await loadingFrame.evaluate((f) => f.isConnected) && /Loading the video|Starting|Connecting to VidFast/.test(await p.locator('main, body').first().innerText()), 'pressing play while loading does not restart it, and the stage is shown');
   await p.waitForTimeout(3500);
   assert(await p.locator('button[aria-label="Pause"]').first().isVisible() && (await loadingFrame.evaluate((f) => f.isConnected)), 'the same load then plays');
+  // Netflix-style preview on hover (desktop)
+  {
+    const hp = await b.newPage({ viewport: { width: 1440, height: 900 } });
+    const yt = [];
+    await hp.route('https://www.youtube-nocookie.com/**', (r) => { yt.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<html></html>' }); });
+    await hp.goto(base + '/'); await hp.waitForTimeout(1500);
+    const cards = hp.locator('#trending-heading').locator('xpath=ancestor::section').locator('a.poster-card');
+    for (let i = 0; i < 3; i++) { await cards.nth(i).hover(); await hp.waitForTimeout(150); }
+    await hp.mouse.move(640, 34); await hp.waitForTimeout(400);
+    assert((await hp.locator('[role="dialog"][aria-label$="preview"]').count()) === 0 && yt.length === 0, 'skimming across cards opens no preview and loads no trailer');
+    await cards.nth(2).hover(); await hp.waitForTimeout(2000);
+    const dlg = hp.locator('[role="dialog"][aria-label$="preview"]');
+    const txt = await dlg.innerText().catch(() => '');
+    assert(/Play|Resume/.test(txt) && /Watchlist/.test(txt) && /Mystery|Drama|Comedy|Crime|Action|Adventure|War|Thriller|Romance|Horror|Science|Fantasy|Animation|Family|History|Music|Documentary|Western|Kids|Reality|News|Soap|Talk/.test(txt) && txt.length > 80, 'hovering a card shows a preview with actions, genres and synopsis');
+    assert(yt.length === 1 && /autoplay=1&mute=1/.test(yt[0]), 'the preview plays the trailer muted, once you dwell');
+    await dlg.hover(); await hp.mouse.move(640, 34); await hp.waitForTimeout(500);
+    assert((await dlg.count()) === 0, 'leaving the preview closes it');
+    await hp.close();
+  }
+  // Android TV: D-pad navigation, focus previews, and the player with a remote
+  {
+    const tvCtx = await b.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 12; BRAVIA 4K VH2 Build/STT1.211025.001.Z4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.230 Safari/537.36', viewport: { width: 960, height: 540 } });
+    await tvCtx.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
+    await tvCtx.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
+    const tp = await tvCtx.newPage(); tp.on('pageerror', (e) => errs.push(e.message));
+    const at = () => tp.evaluate(() => { const a = document.activeElement; return a?.getAttribute('aria-label') || a?.getAttribute('href') || a?.textContent?.trim() || a?.tagName; });
+    const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await tp.keyboard.press(k); await tp.waitForTimeout(250); } };
+    await tp.goto(base + '/'); await tp.waitForTimeout(1500);
+    assert(await tp.evaluate(() => document.documentElement.hasAttribute('data-tv')), 'TV is detected');
+    await key('ArrowDown', 3); await key('ArrowRight', 2);
+    assert(/^\/title\//.test(await at()), 'D-pad moves from the page into a rail and along it: ' + await at());
+    await tp.waitForTimeout(1200);
+    assert(/Press OK to open/.test(await tp.locator('body').innerText()), 'focusing a card on TV shows its preview');
+    await key('ArrowUp', 8);
+    assert(!/Skip to content/.test(await at()), 'Up stops at the top bar: ' + await at());
+    await tp.locator('#nav-search').focus(); await key('ArrowDown');
+    assert((await at()) !== 'nav-search' && await tp.evaluate(() => document.activeElement?.id !== 'nav-search'), 'Down leaves the search box (no trap)');
+    await tp.goto(base + '/watch/tv/3002/1/1'); await tp.waitForTimeout(1200);
+    assert((await at()) === 'Play', 'TV player: focus starts on Play');
+    await key('Enter'); await tp.waitForTimeout(1600);
+    assert((await at()) === 'Turn On Sound', 'TV player: OK plays; a muted start offers Turn On Sound');
+    await key('Enter'); await key('ArrowUp'); await tp.waitForTimeout(600);
+    const tvEmbed = tp.frames().find((f) => f.url().startsWith('https://vidfast.vc/'));
+    assert((await tvEmbed.evaluate(() => window.keys)).includes('ArrowUp') && await tp.evaluate(() => document.activeElement?.tagName === 'IFRAME'), 'TV player: OK then Up turns the sound on; the remote stays with the player');
+    await tp.goBack(); await tp.waitForTimeout(500);
+    assert(tp.url().includes('/watch/') && (await at()) === 'Pause', 'TV player: Back returns to our controls without leaving');
+    await key('MediaPlayPause'); await tp.waitForTimeout(400);
+    assert((await tp.locator('iframe').count()) === 0, 'TV player: the remote play/pause key works');
+    await tvCtx.close();
+  }
   // Second source: VidCore. A title VidFast cannot play falls back to it automatically.
   await p.goto(base + '/watch/movie/1002'); await p.waitForTimeout(500);
   await p.locator('button[aria-label="Play"]').first().click(); await p.waitForTimeout(1800);
