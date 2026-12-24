@@ -1,6 +1,7 @@
 import { ArrowsOut, X, YoutubeLogo } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Video } from '../core/models';
+import { isTV } from '../lib/input';
 import { dematerialize, materialize } from '../lib/motion';
 import { IconButton } from './Button';
 
@@ -23,6 +24,7 @@ export function TrailerDialog({ videos, initial, title, origin, onClose }: Props
   const [current, setCurrent] = useState(initial);
   const closing = useRef(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [tv] = useState(isTV);
   const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 
   // YouTube's own fullscreen button is turned off (fs=0) so it lives in one
@@ -91,6 +93,7 @@ export function TrailerDialog({ videos, initial, title, origin, onClose }: Props
           <div className="flex shrink-0 items-center gap-2">
             {/* Fallback for browsers or extensions that strip the Referer header,
                 which makes YouTube refuse the embed with Error 153. */}
+            {!tv && (
             <a
               href={`https://www.youtube.com/watch?v=${encodeURIComponent(current.key)}`}
               target="_blank"
@@ -101,6 +104,7 @@ export function TrailerDialog({ videos, initial, title, origin, onClose }: Props
               <span className="hidden sm:inline">Watch on YouTube</span>
               <span className="sm:hidden">YouTube</span>
             </a>
+            )}
             {canFullscreen && (
               <IconButton label="Full screen" onClick={() => void fullscreen()} className="!bg-white/10 !text-white hover:!bg-white/20" variant="plain">
                 <ArrowsOut size={18} weight="bold" aria-hidden />
@@ -124,7 +128,7 @@ export function TrailerDialog({ videos, initial, title, origin, onClose }: Props
           />
         </div>
         {list.length > 1 && (
-          <div className="rail -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="listbox" aria-label="More videos">
+          <div className="rail -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="listbox" data-row="current" aria-label="More videos">
             {list.map((v) => (
               <button
                 key={v.key}

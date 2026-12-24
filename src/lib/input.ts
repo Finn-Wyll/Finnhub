@@ -1,3 +1,5 @@
+import { focusStart } from './spatial';
+
 /**
  * Input modality: is this a TV (driven by a D-pad remote), and is the person
  * currently using a pointer or keys? Both are mirrored onto <html> as
@@ -45,7 +47,7 @@ export function isTizenApp(): boolean {
 /**
  * The Samsung remote's Back key (keyCode 10009). A browser handles it itself, but inside the
  * wrapper app nothing does, so: close what is open (a dialog, menu or the episode list), else go
- * back a page. On the first page it does nothing, so Back never leaves the app by accident
+ * back a page. On the first page it returns to the top, and never leaves the app by accident
  * (Home or Exit on the remote does).
  */
 function onTizenBack(e: KeyboardEvent) {
@@ -63,6 +65,7 @@ function onTizenBack(e: KeyboardEvent) {
     return;
   }
   if ((history.state?.idx ?? 0) > 0) history.back();
+  else focusStart();
 }
 
 export type Modality = 'pointer' | 'keys';

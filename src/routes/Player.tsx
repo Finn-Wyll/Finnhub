@@ -121,6 +121,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   const flashRef = useRef<HTMLDivElement>(null);
   const captionsBtn = useRef<HTMLButtonElement>(null);
   const sourceBtn = useRef<HTMLButtonElement>(null);
+  const episodesBtn = useRef<HTMLButtonElement>(null);
   const upNextRef = useRef<HTMLAnchorElement>(null);
   const chipRef = useRef<HTMLDivElement>(null);
 
@@ -282,7 +283,15 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
     idleTimer.current = window.setTimeout(() => setIdle(true), 3000);
   }, []);
   useEffect(() => () => window.clearTimeout(idleTimer.current), []);
+  // Playback can start by itself (arriving from Play on a title page), and a menu can close without
+  // any further input: start the countdown then too, or the controls would stay up forever.
+  useEffect(() => {
+    if (playingNow && menu === null && !sheet && drag === null) wake();
+  }, [playingNow, menu, sheet, drag, session.n, wake]);
   const chromeVisible = !playingNow || !!problem || !idle || menu !== null || sheet || drag !== null;
+
+  const hiddenRef = useRef(false);
+  hiddenRef.current = !chromeVisible;
 
   // The page reserves a scrollbar gutter (scrollbar-gutter: stable), which would
   // shift this full-viewport overlay left of true centre. Release it while the player is open.
@@ -433,6 +442,11 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
     return () => {
       anim?.revert();
     };
+  }, [upNextShown]);
+
+  // TV: Up Next takes focus when it appears over the bare video, so one press of OK plays it.
+  useEffect(() => {
+    if (upNextShown && hiddenRef.current && isTV()) upNextRef.current?.focus({ preventScroll: true });
   }, [upNextShown]);
 
   // Keyboard focus goes to the embed while it plays and nothing of ours is open, so the
@@ -638,17 +652,22 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
     return () => window.removeEventListener('keydown', onKey);
   }, [navigate, wake]);
 
-  // TV: while the controls are hidden, the first D-pad press only brings them back (it does not also
+  // TV: every press keeps the controls up a little longer. While they are hidden, the first D-pad press only brings them back (it does not also
   // move focus or press whatever happens to be focused), as on a TV app.
-  const hiddenRef = useRef(false);
-  hiddenRef.current = !chromeVisible;
   useEffect(() => {
     if (!tv) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!hiddenRef.current || !/^(Arrow|Enter$)/.test(e.key)) return;
-      if ((document.activeElement as HTMLElement | null)?.closest('[data-keep-keys]')) return;
+      if (!/^(Arrow|Enter$)/.test(e.key)) return;
+      if (!hiddenRef.current) {
+        wake();
+        return;
+      }
+      // Something on screen without the controls (Up Next) can still be pressed.
+      if (e.key === 'Enter' && document.activeElement?.closest('[data-keep-keys]')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      // Always start from the same place.
+      centreBtn.current?.focus({ preventScroll: true });
       wake();
     };
     window.addEventListener('keydown', onKey, true);
@@ -682,7 +701,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
       replace
       aria-label="Next episode"
       title="Next episode (N)"
-      className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-white outline-offset-2 hover:bg-white/12 focus-visible:bg-white/12"
+      className="press tv-fill-media inline-grid size-11 shrink-0 place-items-center rounded-full text-white outline-offset-2 hover:bg-white/12 focus-visible:bg-white/12"
     >
       <SkipForward size={22} weight="fill" aria-hidden />
     </Link>
@@ -769,7 +788,8 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
 
         {/* Top bar */}
         <div
-          className={`${chromeVisible ? 'pointer-events-auto' : ''} absolute inset-x-0 top-0 flex items-center gap-3 py-4 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(16px,env(safe-area-inset-top))] md:py-6 md:pl-[max(24px,env(safe-area-inset-left))] md:pr-[max(24px,env(safe-area-inset-right))]`}
+          data-row="start"
+          className={`${chromeVisible ? 'pointer-events-auto' : ''} player-edge-top absolute inset-x-0 top-0 flex items-center gap-3 py-4 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(16px,env(safe-area-inset-top))] md:py-6 md:pl-[max(24px,env(safe-area-inset-left))] md:pr-[max(24px,env(safe-area-inset-right))]`}
         >
           <ControlButton label="Exit player" onClick={exit} className="bg-white/10 backdrop-blur-md">
             <ArrowLeft size={20} weight="bold" aria-hidden />
@@ -793,15 +813,15 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
 
         {/* Centre transport */}
         {!problem && (
-          <div className={`${chromeVisible ? 'pointer-events-auto' : ''} absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-6 md:gap-10`}>
-            <ControlButton label="Back 10 seconds" size="lg" onClick={() => skip(-10)} className="bg-black/25 backdrop-blur-md">
+          <div data-row="start" className={`${chromeVisible ? 'pointer-events-auto' : ''} absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-6 md:gap-10`}>
+            <ControlButton label="Back 10 seconds" data-nav-left="#resume-chip button" size="lg" onClick={() => skip(-10)} className="bg-black/25 backdrop-blur-md">
               <ArrowCounterClockwise size={32} aria-hidden />
               <span className="absolute pt-0.5 text-[10px] font-semibold tnum" aria-hidden>
                 10
               </span>
             </ControlButton>
             {starting ? (
-              <ControlButton ref={centreBtn} label="Loading, please wait" size="xl" onClick={togglePlay} aria-busy className="cursor-progress bg-white/10 backdrop-blur-xl">
+              <ControlButton ref={centreBtn} data-row-home label="Loading, please wait" size="xl" onClick={togglePlay} aria-busy className="cursor-progress bg-white/10 backdrop-blur-xl">
                 <svg ref={ringRef} viewBox="0 0 72 72" className="absolute inset-0 size-full" aria-hidden>
                   <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
                   <circle cx="36" cy="36" r="33" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray="52 156" />
@@ -809,11 +829,11 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
                 <Play size={30} weight="fill" className="opacity-35" aria-hidden />
               </ControlButton>
             ) : (
-              <ControlButton ref={centreBtn} label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
+              <ControlButton ref={centreBtn} data-row-home label={transportLabel} size="xl" onClick={togglePlay} className="bg-white/14 backdrop-blur-xl hover:bg-white/20">
                 {playingNow ? <Pause size={34} weight="fill" aria-hidden /> : <Play size={34} weight="fill" aria-hidden />}
               </ControlButton>
             )}
-            <ControlButton label="Forward 10 seconds" size="lg" onClick={() => skip(10)} className="bg-black/25 backdrop-blur-md">
+            <ControlButton label="Forward 10 seconds" data-nav-right="#up-next" size="lg" onClick={() => skip(10)} className="bg-black/25 backdrop-blur-md">
               <ArrowClockwise size={32} aria-hidden />
               <span className="absolute pt-0.5 text-[10px] font-semibold tnum" aria-hidden>
                 10
@@ -864,7 +884,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         {/* Bottom bar (hidden when there is nothing to play) */}
         {!problem && (
         <div
-          className={`${chromeVisible ? 'pointer-events-auto' : ''} absolute inset-x-0 bottom-0 pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] md:pb-6 md:pl-[max(24px,env(safe-area-inset-left))] md:pr-[max(24px,env(safe-area-inset-right))]`}
+          className={`${chromeVisible ? 'pointer-events-auto' : ''} player-edge-bottom absolute inset-x-0 bottom-0 pb-[max(16px,env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] md:pb-6 md:pl-[max(24px,env(safe-area-inset-left))] md:pr-[max(24px,env(safe-area-inset-right))]`}
         >
           <div className="flex items-center gap-3 font-mono text-xs text-white/80 tnum md:gap-4">
             <span className="w-14 text-right">{clock(time)}</span>
@@ -889,15 +909,18 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
             <span className="w-14">{dur ? `-${clock(dur - time)}` : '--:--'}</span>
           </div>
 
-          <div className="mt-2 flex items-center gap-1 md:gap-2">
+          <div data-row className="mt-2 flex items-center gap-1 md:gap-2">
+            {/* A TV already has this in the middle, where focus starts, and is always full screen. */}
+            {!tv && (
             <ControlButton label={starting ? 'Loading, please wait' : transportLabel} onClick={togglePlay} aria-busy={starting || undefined} className={starting ? 'cursor-progress' : ''}>
               {playingNow ? <Pause size={22} weight="fill" aria-hidden /> : <Play size={22} weight="fill" className={starting ? 'opacity-35' : ''} aria-hidden />}
             </ControlButton>
+            )}
             {nextLink}
 
             <div className="ml-auto flex items-center gap-1 md:gap-2">
               {type === 'tv' && title && (
-                <ControlButton label="Episodes" active={sheet} aria-expanded={sheet} onClick={() => setSheet((v) => !v)}>
+                <ControlButton ref={episodesBtn} label="Episodes" active={sheet} aria-expanded={sheet} onClick={() => setSheet((v) => !v)}>
                   <Queue size={22} aria-hidden />
                 </ControlButton>
               )}
@@ -951,9 +974,11 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
                   <p className="px-3 pb-2 text-xs text-white/55">If a title will not play, try the other source. Switching reloads the player where you are.</p>
                 </Popover>
               </div>
+              {!tv && (
               <ControlButton label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => void toggleFullscreen()}>
                 {fullscreen ? <ArrowsIn size={22} aria-hidden /> : <ArrowsOut size={22} aria-hidden />}
               </ControlButton>
+              )}
             </div>
           </div>
         </div>
@@ -1033,7 +1058,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         ))}
 
       {showChip && (
-        <div ref={chipRef} className="glass-dark absolute bottom-32 left-4 z-30 flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 md:left-6">
+        <div ref={chipRef} id="resume-chip" className="player-edge-x glass-dark absolute bottom-32 left-4 z-30 flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 md:left-6">
           <p className="text-sm">
             Resumed at <span className="tnum">{clock(resumedFrom)}</span>
           </p>
@@ -1054,9 +1079,11 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
       {upNextShown && nextHref && (
         <Link
           ref={upNextRef}
+          id="up-next"
+          data-keep-keys
           to={nextHref}
           replace
-          className="press glass-dark absolute bottom-32 right-4 z-30 flex w-72 items-center gap-3 rounded-[var(--radius-panel)] p-3 md:right-6"
+          className="press player-edge-x glass-dark absolute bottom-32 right-4 z-30 flex w-72 items-center gap-3 rounded-[var(--radius-panel)] p-3 md:right-6"
         >
           <SkipForward size={22} weight="fill" aria-hidden />
           <div className="min-w-0">
@@ -1069,7 +1096,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         </Link>
       )}
 
-      {type === 'tv' && title && <EpisodeSheet open={sheet} onClose={() => setSheet(false)} show={title} season={season} episode={episode} />}
+      {type === 'tv' && title && <EpisodeSheet open={sheet} onClose={() => setSheet(false)} anchor={episodesBtn.current} show={title} season={season} episode={episode} />}
 
       <p className="sr-only" aria-live="polite">
         {problem === 'unavailable'

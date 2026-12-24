@@ -19,7 +19,7 @@ export const ControlButton = forwardRef<HTMLButtonElement, Props>(function Contr
       type={type}
       aria-label={label}
       title={label}
-      className={`press relative inline-grid shrink-0 place-items-center rounded-full text-white outline-offset-2 hover:bg-white/12 focus-visible:bg-white/12 ${sizes[size]} ${
+      className={`press tv-fill-media relative inline-grid shrink-0 place-items-center rounded-full text-white outline-offset-2 hover:bg-white/12 focus-visible:bg-white/12 ${sizes[size]} ${
         active ? 'bg-white/14' : ''
       } ${className}`}
       {...rest}

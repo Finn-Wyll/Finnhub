@@ -27,7 +27,7 @@ export default function Home() {
   return (
     <>
       {featured.error ? (
-        <div className="mx-auto max-w-[1600px] px-4 pb-10 pt-28 md:px-12">
+        <div className="mx-auto max-w-[var(--page-max)] page-x pb-10 pt-28">
           <ErrorState error={featured.error} onRetry={featured.retry} />
         </div>
       ) : heroItems.length ? (

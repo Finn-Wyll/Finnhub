@@ -24,7 +24,7 @@ export default function Person() {
   if (error) {
     if ('kind' in error && error.kind === 'notFound') return <NotFound />;
     return (
-      <div className="mx-auto max-w-[1600px] px-4 pt-28 md:px-12">
+      <div className="mx-auto max-w-[var(--page-max)] page-x pt-28">
         <ErrorState error={error} onRetry={retry} />
       </div>
     );
@@ -34,7 +34,7 @@ export default function Person() {
   const long = bio.length > 600;
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 pb-24 pt-24 md:px-12 md:pt-28">
+    <div className="mx-auto max-w-[var(--page-max)] page-x pb-24 pt-24 md:pt-28">
       {!data ? (
         <div className="grid gap-8 md:grid-cols-[240px_1fr]" aria-busy="true">
           <div className="skeleton aspect-[2/3] w-40 rounded-[var(--radius-card)] md:w-full" />

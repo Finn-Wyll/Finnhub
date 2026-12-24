@@ -30,4 +30,4 @@ The site must stay usable with only a D-pad: arrow keys drive `src/lib/spatial.t
 
 ## Before committing
 
-`npm run build` (type-checks and builds). For UI changes, also run the smoke test `scripts/e2e.cjs` (setup steps are in its header comment).
+`npm run build` (type-checks and builds). For UI changes, also run the smoke tests `scripts/e2e.cjs` and `scripts/e2e-tv.cjs` (setup steps are in its header comment).

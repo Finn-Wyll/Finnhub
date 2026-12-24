@@ -178,26 +178,104 @@ body {
 
 /* Poster focus: lift the artwork and ring it in the accent (a focused card must be
    unmistakable from across a room on a TV). The ring is drawn on the art, not the link. */
-.poster-card .poster-art {
+.art-card .card-art {
   transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 220ms ease;
 }
-.poster-card:focus-visible {
+.art-card:focus-visible {
   outline: none;
 }
-.poster-card:focus-visible .poster-art {
+.art-card:focus-visible .card-art {
   transform: scale(1.06);
   box-shadow: 0 0 0 3px var(--accent), 0 18px 40px -14px rgb(0 0 0 / 0.55);
 }
 @media (prefers-reduced-motion: reduce) {
-  .poster-card:focus-visible .poster-art {
+  .art-card:focus-visible .card-art {
     transform: none;
   }
 }
 
-/* TVs: a thicker focus ring everywhere, readable at ten feet. */
+/* TVs. Read from across a room, driven by a remote, on a slow processor. */
+html[data-tv] {
+  /* 5% on every side: TVs can crop the edges of the picture. */
+  --page-x: 5vw;
+  --page-max: 100vw;
+  scrollbar-gutter: auto;
+}
+html[data-tv]::-webkit-scrollbar {
+  display: none;
+}
+/* Full HD screens get larger type and controls; layouts are in rem, so they grow with it. */
+@media (min-width: 1600px) {
+  html[data-tv] {
+    font-size: 22px;
+  }
+  /* Phosphor icons carry a pixel size. */
+  html[data-tv] :is(a, button, kbd) svg[width] {
+    zoom: 1.375;
+  }
+}
+html[data-tv] header nav {
+  padding-top: 2.5vh;
+  height: calc(4rem + 2.5vh);
+}
 html[data-tv] :focus-visible {
   outline-width: 3px;
   outline-offset: 4px;
+}
+/* The ring follows focus instantly; only the lift animates. */
+html[data-tv] .art-card .card-art {
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-tv] .art-card:focus-visible .card-art {
+  box-shadow: 0 0 0 4px var(--accent);
+}
+/* Text rows and tabs fill when focused: a thin ring around plain text is easy to lose. */
+html[data-tv] .tv-fill:focus-visible {
+  background: var(--text);
+  color: var(--bg);
+  outline: none;
+}
+/* On the player's dark surfaces the fill is light in both themes. */
+html[data-tv] :is(.glass-dark .tv-fill, .tv-fill-media):focus-visible {
+  background: #f4f4f5;
+  color: #17171a;
+  outline: none;
+}
+/* The scroll follows focus (lib/glide.ts); snapping would fight it. */
+html[data-tv] .rail {
+  scroll-snap-type: none;
+}
+/* Live blur is the most expensive thing on these pages for a TV: use solid materials instead. */
+html[data-tv] .glass {
+  background: var(--surface);
+}
+html[data-tv] .glass-dark {
+  background: rgb(22, 22, 26);
+}
+html[data-tv] :is(.glass, .glass-dark, [class*='backdrop-blur']) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Without blur, controls over a bright picture need a darker backing. */
+html[data-tv] button[class*='backdrop-blur']:not(:focus-visible) {
+  background: rgb(18 18 22 / 0.62);
+}
+html[data-tv] .player-edge-top {
+  padding: 5vh 5vw 0;
+}
+html[data-tv] .player-edge-bottom {
+  padding: 0 5vw 5vh;
+}
+html[data-tv] .player-edge-x {
+  margin-inline: calc(5vw - 1.5rem);
+  margin-bottom: 5vh;
+}
+html[data-tv] [data-scrub]:focus-within input {
+  outline: none;
+}
+html[data-tv] [data-scrub]:focus-within input::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent);
+  transform: scale(1.4);
 }
 
 /* Nav search pill: its focus ring has to be declared next to .glass, which it overrides. */
@@ -257,6 +335,24 @@ html[data-tv] :focus-visible {
 }
 
 /* Horizontal rails. */
+/* The page gutter, shared by every screen. */
+:root {
+  --page-x: 16px;
+  --page-max: 1600px;
+}
+@media (min-width: 768px) {
+  :root {
+    --page-x: 48px;
+  }
+}
+@utility page-x {
+  padding-inline: var(--page-x);
+}
+/* A rail runs edge to edge, with its first card on the page gutter. */
+@utility rail-x {
+  --rail-pad: max(var(--page-x), calc((100vw - var(--page-max)) / 2 + var(--page-x)));
+  padding-inline: var(--rail-pad);
+}
 .rail {
   scroll-snap-type: x mandatory;
   scroll-padding-inline: var(--rail-pad, 16px);

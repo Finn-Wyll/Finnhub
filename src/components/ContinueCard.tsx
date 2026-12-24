@@ -1,12 +1,15 @@
 import { X } from '@phosphor-icons/react';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { continueTarget, episodeKey, watchedShare, type MediaProgress } from '../core/progress';
+import { isTV } from '../lib/input';
 import { Img } from './Img';
 
 /** Landscape card for Continue Watching: opens the player where it was left. */
 export const ContinueCard = memo(function ContinueCard({ entry, onRemove }: { entry: MediaProgress; onRemove: () => void }) {
   const target = continueTarget(entry);
+  // On a TV the button would be an extra stop on every card; the title page has Remove instead.
+  const [tv] = useState(isTV);
   const name = entry.title ?? (entry.type === 'movie' ? 'Film' : 'Series');
   const ep = entry.type === 'tv' && entry.last_season_watched && entry.last_episode_watched
     ? entry.show_progress?.[episodeKey(entry.last_season_watched, entry.last_episode_watched)]?.progress
@@ -28,9 +31,9 @@ export const ContinueCard = memo(function ContinueCard({ entry, onRemove }: { en
   const share = target ? watchedShare(p) : 1;
 
   return (
-    <div className="group/card relative w-[72vw] shrink-0 sm:w-[44vw] md:w-[300px] lg:w-[320px]" data-enter>
-      <Link to={href} className="press block rounded-[var(--radius-card)]" aria-label={`${target ? 'Continue' : 'Open'} ${name}, ${detail}`}>
-        <div className="relative aspect-video overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
+    <div className="group/card relative w-[72vw] shrink-0 sm:w-[44vw] md:w-[18.75rem] lg:w-[20rem]" data-enter>
+      <Link to={href} className="art-card press block rounded-[var(--radius-card)]" aria-label={`${target ? 'Continue' : 'Open'} ${name}, ${detail}`}>
+        <div className="card-art relative aspect-video overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
           <Img
             path={entry.backdrop_path ?? entry.poster_path}
             size="w780"
@@ -47,6 +50,7 @@ export const ContinueCard = memo(function ContinueCard({ entry, onRemove }: { en
           <p className="mt-0.5 truncate text-sm text-text-3 tnum">{detail}</p>
         </div>
       </Link>
+      {!tv && (
       <button
         type="button"
         onClick={onRemove}
@@ -56,6 +60,7 @@ export const ContinueCard = memo(function ContinueCard({ entry, onRemove }: { en
       >
         <X size={14} weight="bold" aria-hidden />
       </button>
+      )}
     </div>
   );
 });

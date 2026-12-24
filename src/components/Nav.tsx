@@ -1,6 +1,7 @@
 import { BookmarkSimple, FilmSlate, GearSix, House, MagnifyingGlass, Television, X } from '@phosphor-icons/react';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
+import { isTV } from '../lib/input';
 import { Logo } from './Logo';
 import { IconButton } from './Button';
 
@@ -17,6 +18,7 @@ const LINKS = [
  */
 export function TopNav() {
   const [solid, setSolid] = useState(false);
+  const [tv] = useState(isTV);
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
@@ -58,8 +60,8 @@ export function TopNav() {
       >
         Skip to content
       </a>
-      <nav aria-label="Primary" className="mx-auto flex h-16 max-w-[1600px] items-center gap-8 px-4 md:px-12">
-        <NavLink to="/" aria-label="Finnhub home" className="press rounded-lg">
+      <nav aria-label="Primary" data-row="current" className="mx-auto flex h-16 max-w-[var(--page-max)] items-center gap-8 page-x">
+        <NavLink to="/" aria-label="Finnhub home" tabIndex={tv ? -1 : undefined} className="press flex rounded-lg">
           <Logo />
         </NavLink>
         <ul className="hidden items-center gap-1 md:flex">
@@ -69,7 +71,7 @@ export function TopNav() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `press relative rounded-full px-3.5 py-2 text-[0.9375rem] font-medium ${
+                  `press tv-fill relative block rounded-full px-3.5 py-2 text-[0.9375rem] font-medium ${
                     isActive ? 'text-text' : 'text-text-2 hover:text-text'
                   }`
                 }
@@ -122,6 +124,20 @@ function NavSearch() {
   // the search page) is the URL moving underneath us, and the box follows it, even while focused;
   // otherwise Back would be undone by the next debounce.
   const written = useRef(q);
+  // On a TV, focusing a text field opens the on-screen keyboard over the page, so passing over this
+  // box with the remote must not: it is read-only until OK is pressed.
+  const [tv] = useState(isTV);
+  const [editing, setEditing] = useState(false);
+  const reopening = useRef(false);
+  useEffect(() => {
+    const el = input.current;
+    if (!tv || !editing || !el) return;
+    // The keyboard opens when an editable field gains focus, so give it focus afresh.
+    reopening.current = true;
+    el.blur();
+    el.focus({ preventScroll: true });
+    reopening.current = false;
+  }, [tv, editing]);
   useEffect(() => {
     if (q === written.current) return;
     written.current = q;
@@ -165,7 +181,18 @@ function NavSearch() {
         placeholder="Search…"
         value={text}
         onChange={(e) => setText(e.target.value)}
+        readOnly={tv && !editing}
+        onBlur={() => {
+          if (!reopening.current) setEditing(false);
+        }}
         onKeyDown={(e) => {
+          if (tv && !editing && e.key === 'Enter') {
+            e.preventDefault();
+            setEditing(true);
+            return;
+          }
+          // Samsung's keyboard sends these for Done and Cancel.
+          if (e.keyCode === 65376 || e.keyCode === 65385) setEditing(false);
           if (e.key === 'Escape') {
             if (text) setText('');
             else input.current?.blur();
@@ -185,11 +212,11 @@ function NavSearch() {
         >
           <X size={12} weight="bold" aria-hidden />
         </button>
-      ) : (
+      ) : (!tv && (
         <kbd className="pointer-events-none absolute right-3 rounded-md border border-line px-1.5 font-mono text-xs text-text-3 group-focus-within:opacity-0" aria-hidden>
           /
         </kbd>
-      )}
+      ))}
     </form>
   );
 }

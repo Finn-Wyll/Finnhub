@@ -18,11 +18,11 @@ export default function Watchlist() {
   const grid = useEnter<HTMLDivElement>('[data-enter]', filter, { stagger: 25 });
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 pb-24 pt-24 md:px-12 md:pt-28">
+    <div className="mx-auto max-w-[var(--page-max)] page-x pb-24 pt-24 md:pt-28">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="t-title1">Watchlist</h1>
         {entries.length > 0 && (
-          <div role="group" aria-label="Filter" className="glass inline-flex rounded-full p-1">
+          <div role="group" aria-label="Filter" data-row="current" className="glass inline-flex rounded-full p-1">
             {(['all', 'movie', 'tv'] as Filter[]).map((f) => (
               <button
                 key={f}

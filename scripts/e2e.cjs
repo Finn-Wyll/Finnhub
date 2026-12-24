@@ -7,7 +7,7 @@
  *     VITE_TMDB_API_KEY=mock npx vite --port 5173                     (app with key)
  *   VITE_TMDB_API_BASE=http://localhost:4010/3 VITE_TMDB_IMAGE_BASE=http://localhost:4010/img \
  *     npx vite --port 5174                                            (app without key, for onboarding)
- * Then: node scripts/e2e.cjs
+ * Then: node scripts/e2e.cjs (and scripts/e2e-tv.cjs for the TV app; they can run at the same time)
  *
  * Playwright is not a project dependency; it is pre-installed in the cloud
  * sandbox. Elsewhere run `npx playwright install chromium` and `npm i -D playwright`.
@@ -67,6 +67,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
 (async () => {
   const b = await chromium.launch();
   const errs = [];
+  const base = process.env.BASE_URL || 'http://localhost:5173';
+  // Sections with a page of their own run alongside the main flow.
+  const sections = [];
   // Onboarding (no env key)
   const p0 = await b.newPage(); p0.on('pageerror', e => errs.push(e.message));
   await p0.goto((process.env.KEYLESS_URL || 'http://localhost:5174') + '/'); await p0.waitForTimeout(800);
@@ -86,7 +89,6 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   await p.route('https://vidcore.io/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
   const embed = () => p.frames().find((f) => /^https:\/\/(vidfast\.vc|vidcore\.io)\//.test(f.url()));
   const embedSrc = () => p.locator('iframe').getAttribute('src');
-  const base = process.env.BASE_URL || 'http://localhost:5173';
   // Watchlist
   await p.goto(base + '/title/movie/1005'); await p.waitForTimeout(1000);
   await p.getByRole('button', { name: 'Watchlist', exact: true }).click();
@@ -144,7 +146,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   assert(!(await p.getByText('Press M to turn on sound').isVisible()) && (await embed().evaluate(() => window.keys)).includes('KeyM'), 'real M key reaches the embed and the hint goes away');
   const srcBefore = await embedSrc();
   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(500);
-  const seekText = await p.getByRole('slider', { name: 'Seek' }).getAttribute('aria-valuetext');
+  const seekText = await p.locator('input[aria-label="Seek"]').getAttribute('aria-valuetext');
   assert((await embedSrc()) === srcBefore && /^0:1\d of 30:00$/.test(seekText), 'arrow key seeks natively, no reload: ' + seekText);
   await p.keyboard.press('Space'); await p.waitForTimeout(500);
   assert((await p.locator('iframe').count()) === 1 && await p.locator('button[aria-label="Play"]').first().isVisible(), 'Space pauses natively; the embed stays and our controls show Play');
@@ -204,7 +206,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   await p.waitForTimeout(3500);
   assert(await p.locator('button[aria-label="Pause"]').first().isVisible() && (await loadingFrame.evaluate((f) => f.isConnected)), 'the same load then plays');
   // Netflix-style preview on hover (desktop)
-  {
+  sections.push((async () => {
     const hp = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const yt = [];
     await hp.route('https://www.youtube-nocookie.com/**', (r) => { yt.push(r.request().url()); r.fulfill({ contentType: 'text/html', body: '<html></html>' }); });
@@ -221,9 +223,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     await dlg.hover(); await hp.mouse.move(640, 34); await hp.waitForTimeout(500);
     assert((await dlg.count()) === 0, 'leaving the preview closes it');
     await hp.close();
-  }
+  })());
   // Android TV: D-pad navigation, focus previews, and the player with a remote
-  {
+  sections.push((async () => {
     const tvCtx = await b.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 12; BRAVIA 4K VH2 Build/STT1.211025.001.Z4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.230 Safari/537.36', viewport: { width: 960, height: 540 } });
     await tvCtx.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
     await tvCtx.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
@@ -262,9 +264,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     await key('MediaPlayPause'); await key('MediaPlayPause'); await tp.waitForTimeout(1600);
     assert(!(await tp.getByText('No sound?').isVisible()), 'TV player: once dismissed, the offer stays away');
     await tvCtx.close();
-  }
+  })());
   // Samsung TV app (tizen/): opened with ?app=tizen, the remote's Back key (10009) is ours to handle.
-  {
+  sections.push((async () => {
     const sc = await b.newContext({ userAgent: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) 94.0.4606.31/7.0 TV Safari/537.36', viewport: { width: 960, height: 540 } });
     await sc.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
     await sc.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
@@ -283,9 +285,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     await sp.keyboard.press('Enter'); await sp.waitForTimeout(250); await sp.keyboard.press('ArrowUp'); await sp.waitForTimeout(800);
     assert(await sp.evaluate(() => document.activeElement?.tagName !== 'IFRAME' && location.pathname.startsWith('/watch/')), 'Samsung app: after sound is on the remote comes straight back (the embed would swallow Back)');
     await sc.close();
-  }
+  })());
   // The Press M hint hides with the controls and can be dismissed for good.
-  {
+  sections.push((async () => {
     const hc = await b.newContext({ viewport: { width: 1280, height: 800 } });
     await hc.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
     const hp = await hc.newPage(); hp.on('pageerror', (e) => errs.push(e.message));
@@ -303,7 +305,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     await hp.locator('button[aria-label="Play"]').first().click(); await hp.waitForTimeout(1800);
     assert(!(await hint()), 'once dismissed, the Press M hint stays away');
     await hc.close();
-  }
+  })());
   // Second source: VidCore. A title VidFast cannot play falls back to it automatically.
   await p.goto(base + '/watch/movie/1002'); await p.waitForTimeout(500);
   await p.locator('button[aria-label="Play"]').first().click(); await p.waitForTimeout(1800);
@@ -314,7 +316,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   await p.locator('button[aria-label="Play"]').first().click(); await p.waitForTimeout(2500);
   assert(await p.getByText('Not Available Right Now', { exact: true }).isVisible() && await p.getByRole('button', { name: 'Try Again' }).isVisible() && await p.getByRole('button', { name: 'Try VidFast' }).isVisible() && !(await p.getByText(/is playing it/).isVisible()), 'unavailable everywhere shows a clear message with a way to try the other source');
   // A host that never answers (down): the player must not show Starting forever.
-  {
+  sections.push((async () => {
     const hung = await b.newPage();
     for (const h of ['https://vidfast.vc/**', 'https://vidcore.io/**']) {
       await hung.route(h, (r) => { if (!r.request().url().includes('/movie/1005')) r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }); /* else: never respond */ });
@@ -327,7 +329,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     await hung.clock.fastForward(26000); await hung.waitForTimeout(300);
     assert(after1.startsWith('https://vidcore.io/movie/1005?') && await hung.getByText('The Player Is Not Responding', { exact: true }).isVisible() && await hung.getByRole('button', { name: 'Try VidFast' }).isVisible(), 'a host that never answers falls back, then shows a retry instead of Starting forever');
     await hung.close();
-  }
+  })());
   // Manual source switch keeps the position
   await p.evaluate(() => sessionStorage.removeItem('finnhub.player.source'));
   await p.goto(base + '/watch/movie/1003'); await p.waitForTimeout(500);
@@ -351,6 +353,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   // 404
   await p.goto(base + '/title/movie/99999'); await p.waitForTimeout(1000);
   assert(await p.getByRole('heading', { name: 'This Page Is Not Here' }).isVisible(), '404 for unknown title');
+  await Promise.all(sections);
   console.log('page errors:', errs);
   await b.close();
 })();

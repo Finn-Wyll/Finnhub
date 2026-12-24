@@ -1,6 +1,7 @@
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { isTV } from '../lib/input';
 import { IconButton } from './Button';
 
 interface Props {
@@ -16,6 +17,9 @@ interface Props {
  */
 export function Rail({ title, href, children, id }: Props) {
   const track = useRef<HTMLDivElement>(null);
+  // A remote moves from row to row: the heading link and paging buttons would be stops in between.
+  // (Everything the headings link to is also in the top bar.)
+  const [tv] = useState(isTV);
   const [edges, setEdges] = useState({ start: true, end: false });
 
   // Edge detection with IntersectionObserver on the first/last item: no scroll listeners.
@@ -54,9 +58,9 @@ export function Rail({ title, href, children, id }: Props) {
 
   return (
     <section aria-labelledby={headingId} className="relative">
-      <div className="mx-auto flex max-w-[1600px] items-end justify-between gap-4 px-4 md:px-12">
+      <div className="mx-auto flex max-w-[var(--page-max)] items-end justify-between gap-4 page-x">
         <h2 id={headingId} className="t-title2">
-          {href ? (
+          {href && !tv ? (
             <Link to={href} className="group inline-flex items-center gap-1 hover:text-text-2">
               {title}
               <CaretRight size={18} weight="bold" className="transition-transform group-hover:translate-x-0.5" aria-hidden />
@@ -65,6 +69,7 @@ export function Rail({ title, href, children, id }: Props) {
             title
           )}
         </h2>
+        {!tv && (
         <div className="hidden gap-2 md:flex">
           <IconButton label={`Scroll ${title} back`} onClick={() => page(-1)} disabled={edges.start} className="disabled:opacity-30">
             <CaretLeft size={18} weight="bold" aria-hidden />
@@ -73,10 +78,12 @@ export function Rail({ title, href, children, id }: Props) {
             <CaretRight size={18} weight="bold" aria-hidden />
           </IconButton>
         </div>
+        )}
       </div>
       <div
         ref={track}
-        className="rail relative mt-1 flex gap-3 overflow-x-auto px-4 pb-3 pt-3 [--rail-pad:16px] md:gap-4 md:px-12 md:[--rail-pad:48px] min-[1696px]:px-[calc((100vw-1600px)/2+48px)]"
+        data-row
+        className="rail relative mt-1 flex gap-3 overflow-x-auto rail-x pb-3 pt-3 md:gap-4"
       >
         {children}
       </div>
@@ -84,4 +91,4 @@ export function Rail({ title, href, children, id }: Props) {
   );
 }
 
-export const RAIL_CARD = 'w-[38vw] sm:w-[28vw] md:w-[180px] lg:w-[196px]';
+export const RAIL_CARD = 'w-[38vw] sm:w-[28vw] md:w-[11.25rem] lg:w-[12.25rem]';

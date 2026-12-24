@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Page, TitleSummary } from '../core/models';
 import { useQuery } from '../hooks/useQuery';
+import { isTV } from '../lib/input';
 import { enter } from '../lib/motion';
 import { PosterCard, PosterSkeleton } from './PosterCard';
 import { RAIL_CARD, Rail } from './Rail';
@@ -16,14 +17,14 @@ interface Props {
   eager?: boolean;
 }
 
-/** A rail that fetches its own data once it comes within a screen of the viewport. */
+/** A rail that fetches its own data once it comes near the viewport (sooner on TVs, where Down should always find it ready). */
 export function QueryRail({ title, href, id, load, showType, eager }: Props) {
   const sentinel = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(!!eager);
 
   useEffect(() => {
     if (visible || !sentinel.current) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVisible(true), { rootMargin: '600px 0px' });
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVisible(true), { rootMargin: isTV() ? '1800px 0px' : '600px 0px' });
     io.observe(sentinel.current);
     return () => io.disconnect();
   }, [visible]);
@@ -45,7 +46,7 @@ export function QueryRail({ title, href, id, load, showType, eager }: Props) {
   if (visible && !loading && !error && items.length === 0) return null;
 
   return (
-    <div ref={sentinel}>
+    <div ref={sentinel} data-row-loading={!error && items.length === 0 ? '' : undefined}>
       <div ref={wrap}>
         <Rail title={title} href={href} id={id}>
           {error ? (

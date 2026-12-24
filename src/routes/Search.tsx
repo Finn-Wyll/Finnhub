@@ -48,7 +48,7 @@ export default function Search() {
   const stale = loading && q.length > 0;
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 pb-24 pt-24 md:px-12 md:pt-28">
+    <div className="mx-auto max-w-[var(--page-max)] page-x pb-24 pt-24 md:pt-28">
       {/* Visible on desktop, where the search box lives in the nav; small screens have the field below as their label. */}
       <h1 className="t-title1 sr-only md:not-sr-only">{q ? `Results for “${q}”` : 'Search'}</h1>
       <form
@@ -98,7 +98,7 @@ export default function Search() {
       </div>
 
       {!q ? (
-        <div className="-mx-4 mt-12 md:-mx-12">
+        <div className="mx-[calc(var(--page-x)*-1)] mt-12">
           <QueryRail id="search-trending" title="Trending Searches" eager showType load={(s) => client.trending('all', 'day', s)} />
         </div>
       ) : error ? (

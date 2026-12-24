@@ -59,15 +59,17 @@ tizen install -n dist-tizen/Finnhub.wgt -t <device-name-from-sdb-devices>
 ```
 
 Finnhub now appears in the TV's apps. To update the app itself (icon, name), bump `version` in
-`config.xml` and repeat step 5. Site changes need nothing: the app always loads the live site.
+`config.xml` and repeat step 5. Site changes need nothing: push to
+`main`, and once Cloudflare has deployed, the app reloads itself within about 10 minutes when nothing
+is playing (or at once from Settings > Check for Updates).
 
 `npm run tizen` builds an unsigned `dist-tizen/Finnhub.wgt` for checking the package contents;
 the TV refuses unsigned packages, so install the one from step 5.
 
 ## Using it
 
-- Arrows move, OK opens, Back closes menus and goes back a page. On the first page Back does
-  nothing; leave with Home.
+- Arrows move, OK opens, Back closes menus and goes back a page. On the first page Back
+  returns to the top; leave with Home.
 - In the player, Turn On Sound then Up unmutes (the embed starts muted on TVs); the remote then
   returns to Finnhub's controls.
 - No setup at all: the site also works in the TV's own Internet browser.

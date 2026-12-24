@@ -1,4 +1,4 @@
-import { CaretDown, X } from '@phosphor-icons/react';
+import { X } from '@phosphor-icons/react';
 import { animate } from 'animejs';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -7,12 +7,16 @@ import type { TitleDetail } from '../../core/models';
 import { useQuery } from '../../hooks/useQuery';
 import { runtime } from '../../lib/format';
 import { prefersReducedMotion, springs } from '../../lib/motion';
+import { isTV } from '../../lib/input';
 import { Img } from '../Img';
+import { Select } from '../Select';
 import { ControlButton } from './ControlButton';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** The button that opened it; focus goes back there. */
+  anchor: HTMLElement | null;
   show: TitleDetail;
   season: number;
   episode: number;
@@ -22,11 +26,18 @@ interface Props {
  * Side sheet listing episodes. It enters from the right edge and leaves the
  * same way, as a parallel panel (no scrim) so the stage stays visible.
  */
-export function EpisodeSheet({ open, onClose, show, season, episode }: Props) {
+export function EpisodeSheet({ open, onClose, anchor, show, season, episode }: Props) {
   const client = useTmdb();
   const ref = useRef<HTMLElement>(null);
   const [viewSeason, setViewSeason] = useState(season);
   const selectId = useId();
+  const [tv] = useState(isTV);
+  const focusCurrent = (el: HTMLElement) => {
+    const current = tv ? el.querySelector<HTMLElement>('[aria-current="true"]') : null;
+    current?.focus({ preventScroll: true });
+    current?.scrollIntoView({ block: 'center' });
+    return !!current;
+  };
   const { data: episodes, loading } = useQuery((s) => client.season(show.id, viewSeason, s), [show.id, viewSeason], open);
 
   useEffect(() => setViewSeason(season), [season]);
@@ -39,18 +50,30 @@ export function EpisodeSheet({ open, onClose, show, season, episode }: Props) {
       el.hidden = false;
       animate(el, reduce ? { opacity: [0, 1], duration: 160 } : { translateX: ['104%', '0%'], opacity: [0.6, 1], ease: springs.default() });
       el.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'center' });
-      el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      if (!focusCurrent(el)) el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     } else if (!el.hidden) {
+      if (el.contains(document.activeElement)) anchor?.focus({ preventScroll: true });
       animate(el, reduce ? { opacity: 0, duration: 120 } : { translateX: '104%', ease: springs.snappy() }).then(() => {
         el.hidden = true;
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // TV: the list can arrive after the sheet has opened; start on the episode that is playing.
+  const ready = !!episodes;
+  useEffect(() => {
+    const el = ref.current;
+    if (!tv || !open || !ready || !el || document.querySelector('dialog[open]')) return;
+    if (!document.activeElement?.closest('ol')) focusCurrent(el);
+    // Only when it opens or first fills, not when the viewer switches season.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, ready]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         e.stopPropagation();
         onClose();
       }
@@ -63,27 +86,23 @@ export function EpisodeSheet({ open, onClose, show, season, episode }: Props) {
     <aside
       ref={ref}
       hidden
+      data-spatial-scope={open ? '' : undefined}
       aria-label="Episodes"
       className="glass-dark absolute inset-y-3 right-3 z-40 flex w-[min(400px,calc(100vw-24px))] flex-col rounded-[var(--radius-panel)] text-white"
     >
       <div className="flex items-center gap-2 p-3 pl-5">
-        <div className="relative mr-auto">
+        <div className="mr-auto">
           <label htmlFor={selectId} className="sr-only">
             Season
           </label>
-          <select
+          <Select
             id={selectId}
+            label="Season"
             value={viewSeason}
-            onChange={(e) => setViewSeason(Number(e.target.value))}
-            className="h-10 cursor-pointer appearance-none rounded-full bg-white/10 pl-4 pr-9 text-sm font-medium text-white [color-scheme:dark]"
-          >
-            {show.seasons.map((s) => (
-              <option key={s.seasonNumber} value={s.seasonNumber}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <CaretDown size={12} weight="bold" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" aria-hidden />
+            options={show.seasons.map((s) => ({ value: s.seasonNumber, label: s.name }))}
+            onChange={(v) => setViewSeason(Number(v))}
+            className="h-10 rounded-full bg-white/10 pl-4 pr-10 text-sm font-medium text-white [color-scheme:dark]"
+          />
         </div>
         <ControlButton label="Close episodes" onClick={onClose}>
           <X size={18} weight="bold" aria-hidden />

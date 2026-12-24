@@ -7,6 +7,7 @@ import type { TitleSummary } from '../core/models';
 import { useContinue } from '../hooks/useContinue';
 import { useQuery } from '../hooks/useQuery';
 import { runtime } from '../lib/format';
+import { isTV } from '../lib/input';
 import { prefersReducedMotion, springs } from '../lib/motion';
 import { IconButton, LinkButton } from './Button';
 import { Img } from './Img';
@@ -19,6 +20,7 @@ const ADVANCE_MS = 9000;
 export function Hero({ items }: { items: TitleSummary[] }) {
   const client = useTmdb();
   const [index, setIndex] = useState(0);
+  const [tv] = useState(isTV);
   const [paused, setPaused] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const trailerBtn = useRef<HTMLButtonElement>(null);
@@ -70,6 +72,7 @@ export function Hero({ items }: { items: TitleSummary[] }) {
     <section
       aria-roledescription="carousel"
       aria-label="Featured this week"
+      data-scroll-top
       className="relative isolate flex min-h-[min(88dvh,860px)] flex-col justify-end overflow-hidden"
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
@@ -94,10 +97,11 @@ export function Hero({ items }: { items: TitleSummary[] }) {
         <div className="absolute inset-0 bg-gradient-to-r from-bg/90 via-bg/30 to-transparent" />
       </div>
 
-      <div className="mx-auto grid w-full max-w-[1600px] items-end gap-8 px-4 pb-10 pt-28 md:px-12 md:pb-14 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="mx-auto grid w-full max-w-[var(--page-max)] items-end gap-8 page-x pb-10 pt-28 md:pb-14 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div ref={copy} key={`${item.mediaType}-${item.id}`} className="max-w-xl" aria-live="polite">
           <h1 data-hero className="pb-1">
-            <Link to={titleHref(item)} className="block">
+            {/* Details goes to the same place, so a remote skips this one. */}
+            <Link to={titleHref(item)} tabIndex={tv ? -1 : undefined} className="block">
               {current?.logoPath ? (
                 <Img
                   path={current.logoPath}
@@ -120,8 +124,8 @@ export function Hero({ items }: { items: TitleSummary[] }) {
           <p data-hero className="line-clamp-3 mt-3 max-w-[60ch] text-[1.0625rem] text-text-2 md:line-clamp-2">
             {item.overview}
           </p>
-          <div data-hero className="mt-6 flex items-center gap-3">
-            <LinkButton to={play.href} size="lg" icon={<Play size={18} weight="fill" aria-hidden />}>
+          <div data-hero data-row="start" className="mt-6 flex items-center gap-3">
+            <LinkButton data-autofocus to={play.href} size="lg" icon={<Play size={18} weight="fill" aria-hidden />}>
               {play.target && play.target.at > 0 ? 'Resume' : 'Play'}
             </LinkButton>
             <LinkButton to={titleHref(item)} variant="secondary" size="lg" icon={<Info size={18} aria-hidden />}>
@@ -136,7 +140,7 @@ export function Hero({ items }: { items: TitleSummary[] }) {
         </div>
 
         {items.length > 1 && (
-          <div role="tablist" aria-label="Choose featured title" className="flex gap-2 lg:gap-3">
+          <div role="tablist" data-row="current" aria-label="Choose featured title" className="flex gap-2 lg:gap-3">
             {items.map((t, i) => (
               <button
                 key={`${t.mediaType}-${t.id}`}
@@ -144,6 +148,8 @@ export function Hero({ items }: { items: TitleSummary[] }) {
                 aria-selected={i === index}
                 aria-label={t.title}
                 onClick={() => setIndex(i)}
+                // With a remote, moving along the thumbnails shows each title; no extra press.
+                onFocus={tv ? () => setIndex(i) : undefined}
                 className={`press group relative overflow-hidden rounded-full lg:rounded-[10px] ${
                   i === index ? 'h-1.5 w-8 bg-white/30 lg:h-16 lg:w-28' : 'h-1.5 w-3 bg-white/25 lg:h-16 lg:w-28'
                 } transition-[width] duration-300`}
@@ -185,7 +191,7 @@ export function Hero({ items }: { items: TitleSummary[] }) {
 export function HeroSkeleton() {
   return (
     <div className="relative flex min-h-[min(88dvh,860px)] flex-col justify-end" aria-busy="true" aria-label="Loading">
-      <div className="mx-auto w-full max-w-[1600px] px-4 pb-14 md:px-12">
+      <div className="mx-auto w-full max-w-[var(--page-max)] page-x pb-14">
         <div className="skeleton h-16 w-80 max-w-full rounded-xl" />
         <div className="skeleton mt-6 h-4 w-64 rounded-full" />
         <div className="skeleton mt-3 h-4 w-[28rem] max-w-full rounded-full" />

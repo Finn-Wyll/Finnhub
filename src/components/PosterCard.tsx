@@ -20,7 +20,7 @@ export const PosterCard = memo(function PosterCard({ item, priority, widthClass 
   return (
     <Link
       to={titleHref(item)}
-      className={`poster-card group/card press relative block shrink-0 rounded-[var(--radius-card)] ${widthClass}`}
+      className={`poster-card art-card group/card press relative block shrink-0 rounded-[var(--radius-card)] ${widthClass}`}
       data-enter
       // Dwell to preview: mouse hover, or D-pad/keyboard focus (TVs have no hover).
       onPointerEnter={(e) => e.pointerType === 'mouse' && preview.hover(item, e.currentTarget)}
@@ -28,7 +28,7 @@ export const PosterCard = memo(function PosterCard({ item, priority, widthClass 
       onFocus={(e) => preview.focus(item, e.currentTarget)}
       onBlur={preview.blur}
     >
-      <div className="poster-art relative aspect-[2/3] overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
+      <div className="card-art relative aspect-[2/3] overflow-hidden rounded-[var(--radius-card)] bg-surface-2 ring-1 ring-line ring-inset">
         <Img
           path={item.posterPath}
           size="w342"

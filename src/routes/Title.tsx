@@ -1,21 +1,23 @@
-import { ArrowSquareOut, CaretDown, FilmReel, Play } from '@phosphor-icons/react';
+import { ArrowSquareOut, FilmReel, Play, X } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useProgress, useTmdb } from '../app-context';
 import { episodeKey, isFinished, progressKey, watchedShare } from '../core/progress';
 import { useContinue } from '../hooks/useContinue';
 import type { MediaType, TitleDetail, Video } from '../core/models';
-import { IconButton, LinkButton } from '../components/Button';
+import { Button, IconButton, LinkButton } from '../components/Button';
 import { Img } from '../components/Img';
 import { PosterCard } from '../components/PosterCard';
 import { RAIL_CARD, Rail } from '../components/Rail';
 import { Rating } from '../components/Rating';
+import { Select } from '../components/Select';
 import { ErrorState } from '../components/States';
 import { TrailerDialog } from '../components/TrailerDialog';
 import { WatchlistButton } from '../components/WatchlistButton';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useEnter } from '../hooks/useEnter';
 import { useQuery } from '../hooks/useQuery';
+import { isTV } from '../lib/input';
 import { clock, language, longDate, money, plural, runtime } from '../lib/format';
 import NotFound from './NotFound';
 
@@ -39,7 +41,7 @@ function TitleView({ type, id }: { type: MediaType; id: number }) {
   if (error) {
     if ('kind' in error && error.kind === 'notFound') return <NotFound />;
     return (
-      <div className="mx-auto max-w-[1600px] px-4 pt-28 md:px-12">
+      <div className="mx-auto max-w-[var(--page-max)] page-x pt-28">
         <ErrorState error={error} onRetry={retry} />
       </div>
     );
@@ -52,7 +54,8 @@ function TitleContent({ t }: { t: TitleDetail }) {
   const [trailer, setTrailer] = useState<{ video: Video; origin: HTMLElement | null } | null>(null);
   const trailerBtn = useRef<HTMLButtonElement>(null);
   const intro = useEnter<HTMLDivElement>('[data-enter-hero]', t.id, { stagger: 55 });
-  const { all } = useProgress();
+  const { all, store } = useProgress();
+  const [tv] = useState(isTV);
   const play = useContinue()(t);
   const saved = all[progressKey(t.mediaType, t.id)];
   const resumeP =
@@ -87,7 +90,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
 
   return (
     <article>
-      <section className="relative isolate overflow-hidden">
+      <section data-scroll-top className="relative isolate overflow-hidden">
         <div className="absolute inset-0 -z-10" aria-hidden>
           <Img path={t.backdropPath} size="original" srcSizes={['w780', 'w1280']} sizes="100vw" alt="" priority className="absolute inset-0 size-full" />
           <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-bg/10" />
@@ -95,7 +98,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
         </div>
         <div
           ref={intro}
-          className="mx-auto grid min-h-[min(80dvh,760px)] max-w-[1600px] items-end gap-8 px-4 pb-12 pt-28 md:grid-cols-[220px_minmax(0,1fr)] md:px-12 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-12"
+          className="mx-auto grid min-h-[min(80dvh,760px)] max-w-[var(--page-max)] items-end gap-8 page-x pb-12 pt-28 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-12"
         >
           <div data-enter-hero className="hidden overflow-hidden rounded-[var(--radius-card)] shadow-2xl ring-1 ring-white/10 md:block">
             <Img path={t.posterPath} size="w500" alt={`${t.title} poster`} priority className="aspect-[2/3] w-full" />
@@ -139,7 +142,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
               )}
             </div>
             {t.genres.length > 0 && (
-              <ul data-enter-hero className="mt-4 flex flex-wrap gap-2" aria-label="Genres">
+              <ul data-enter-hero data-row="start" className="mt-4 flex flex-wrap gap-2" aria-label="Genres">
                 {t.genres.map((g) => (
                   <li key={g.id}>
                     <Link
@@ -155,8 +158,8 @@ function TitleContent({ t }: { t: TitleDetail }) {
             <p data-enter-hero className="mt-5 max-w-[65ch] text-[1.0625rem] text-text-2">
               {t.overview || 'No overview is available for this title yet.'}
             </p>
-            <div data-enter-hero className="mt-7 flex flex-wrap items-center gap-3">
-              <LinkButton to={play.href} size="lg" icon={<Play size={18} weight="fill" aria-hidden />}>
+            <div data-enter-hero data-row="start" className="mt-7 flex flex-wrap items-center gap-3">
+              <LinkButton data-autofocus to={play.href} size="lg" icon={<Play size={18} weight="fill" aria-hidden />}>
                 {play.label}
               </LinkButton>
               <WatchlistButton item={t} />
@@ -169,6 +172,20 @@ function TitleContent({ t }: { t: TitleDetail }) {
                 >
                   <FilmReel size={20} aria-hidden />
                 </IconButton>
+              )}
+              {/* With a mouse this is the X on the Continue Watching card. */}
+              {tv && saved && (
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  icon={<X size={18} weight="bold" aria-hidden />}
+                  onClick={(e) => {
+                    e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+                    store.remove(t.mediaType, t.id);
+                  }}
+                >
+                  Remove Progress
+                </Button>
               )}
             </div>
             {resumeP && (
@@ -185,7 +202,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
         </div>
       </section>
 
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-14 pb-24 pt-6">
+      <div className="mx-auto flex max-w-[var(--page-max)] flex-col gap-14 pb-24 pt-6">
         {t.mediaType === 'tv' && t.seasons.length > 0 && <Seasons t={t} />}
 
         {t.cast.length > 0 && (
@@ -211,7 +228,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
         )}
 
         {facts.length > 0 && (
-          <section aria-labelledby="about-heading" className="px-4 md:px-12">
+          <section aria-labelledby="about-heading" className="page-x">
             <h2 id="about-heading" className="t-title2">
               About
             </h2>
@@ -223,6 +240,8 @@ function TitleContent({ t }: { t: TitleDetail }) {
                 </div>
               ))}
             </dl>
+            {/* These open a new browser window, which a TV app cannot come back from. */}
+            {!tv && (
             <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
               {t.imdbId && (
                 <a className="inline-flex items-center gap-1 text-text-2 hover:text-text" href={`https://www.imdb.com/title/${t.imdbId}/`} target="_blank" rel="noreferrer">
@@ -238,6 +257,7 @@ function TitleContent({ t }: { t: TitleDetail }) {
                 </a>
               )}
             </div>
+            )}
           </section>
         )}
 
@@ -290,33 +310,28 @@ function Seasons({ t }: { t: TitleDetail }) {
   const saved = all[progressKey('tv', t.id)];
 
   return (
-    <section aria-labelledby="episodes-heading" className="px-4 md:px-12">
+    <section aria-labelledby="episodes-heading" className="page-x">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="episodes-heading" className="t-title2">
           Episodes
         </h2>
         {t.seasons.length > 1 ? (
-          <div className="relative">
+          <div>
             <label htmlFor={selectId} className="sr-only">
               Season
             </label>
-            <select
+            <Select
               id={selectId}
+              label="Season"
               value={season.seasonNumber}
-              onChange={(e) => {
+              options={t.seasons.map((s) => ({ value: s.seasonNumber, label: `${s.name} (${s.episodeCount})` }))}
+              onChange={(v) => {
                 const next = new URLSearchParams(params);
-                next.set('season', e.target.value);
+                next.set('season', v);
                 setParams(next, { replace: true, preventScrollReset: true });
               }}
-              className="press glass h-10 cursor-pointer appearance-none rounded-full pl-4 pr-10 text-sm font-medium text-text"
-            >
-              {t.seasons.map((s) => (
-                <option key={s.seasonNumber} value={s.seasonNumber}>
-                  {s.name} ({s.episodeCount})
-                </option>
-              ))}
-            </select>
-            <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-text-2" aria-hidden />
+              className="glass h-10 rounded-full pl-4 pr-10 text-sm font-medium text-text"
+            />
           </div>
         ) : (
           <p className="text-sm text-text-2">{season.name}</p>
@@ -385,7 +400,7 @@ function Seasons({ t }: { t: TitleDetail }) {
 
 function TitleSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading title" className="mx-auto grid min-h-[min(80dvh,760px)] max-w-[1600px] items-end gap-12 px-4 pb-12 pt-28 md:grid-cols-[220px_1fr] md:px-12 lg:grid-cols-[260px_1fr]">
+    <div aria-busy="true" aria-label="Loading title" className="mx-auto grid min-h-[min(80dvh,760px)] max-w-[var(--page-max)] items-end gap-12 page-x pb-12 pt-28 md:grid-cols-[220px_1fr] lg:grid-cols-[260px_1fr]">
       <div className="skeleton hidden aspect-[2/3] rounded-[var(--radius-card)] md:block" />
       <div>
         <div className="skeleton h-14 w-96 max-w-full rounded-xl" />

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react';
-import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration, useLocation } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from 'react-router-dom';
 import { AppProvider, useApp } from './app-context';
 import { TabBar, TopNav } from './components/Nav';
 import { PreviewProvider } from './components/TitlePreview';
+import { useTVFocus } from './hooks/useTVFocus';
 import Home from './routes/Home';
 import NotFound from './routes/NotFound';
 import Onboarding from './routes/Onboarding';
@@ -21,10 +22,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 }
 
 function Shell() {
-  const { pathname } = useLocation();
-  useEffect(() => {
-    document.getElementById('main')?.focus({ preventScroll: true });
-  }, [pathname]);
+  useTVFocus();
   return (
     <Gate>
       <PreviewProvider>
@@ -35,7 +33,7 @@ function Shell() {
           <Outlet />
         </Suspense>
       </main>
-      <footer className="mx-auto max-w-[1600px] px-4 pb-28 pt-6 text-sm text-text-3 md:px-12 md:pb-10">
+      <footer className="mx-auto max-w-[var(--page-max)] page-x pb-28 pt-6 text-sm text-text-3 md:pb-10">
         Catalogue data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
       <TabBar />

@@ -43,6 +43,8 @@ export const usePreview = () => useContext(Ctx);
 
 const HOVER_DELAY = 450;
 const FOCUS_DELAY = 700;
+/** On a TV the panel covers the neighbouring cards, so it waits until the viewer has clearly stopped. */
+const TV_FOCUS_DELAY = 1200;
 const CLOSE_DELAY = 160;
 /** The trailer starts only after the preview has been open this long, so skimming past cards does not load videos. */
 const TRAILER_DWELL = 900;
@@ -84,7 +86,7 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
       leave: () => hide(CLOSE_DELAY),
       focus: (item, el) => {
         if (!el.matches(':focus-visible')) return; // taps and clicks do not open previews
-        show({ item, el, via: 'focus' }, FOCUS_DELAY);
+        show({ item, el, via: 'focus' }, isTV() ? TV_FOCUS_DELAY : FOCUS_DELAY);
       },
       blur: () => {
         if (targetRef.current?.via === 'focus' || !targetRef.current) hide(60);
@@ -185,7 +187,9 @@ function Preview({
   useLayoutEffect(() => {
     const r = el.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
-    const width = Math.round(Math.min(Math.max(r.width * 1.75, 300), 380, vw - 32));
+    // Sized with the text, which is larger on TVs.
+    const unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const width = Math.round(Math.min(Math.max(r.width * 1.75, 300 * unit), 380 * unit, vw - 32));
     const left = Math.min(Math.max(r.left + r.width / 2 - width / 2, 16), vw - width - 16);
     setPos({ left, top: r.top - 24, width });
   }, [el]);

@@ -27,8 +27,10 @@ export function Popover({ open, onClose, anchor, label, children, className = ''
       const a = anchor?.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       materialize(el, a ? { x: a.left + a.width / 2 - r.left, y: a.top + a.height / 2 - r.top } : undefined);
-      el.querySelector<HTMLElement>('[aria-checked="true"], button, [tabindex]')?.focus({ preventScroll: true });
+      (el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>('button, [tabindex]'))?.focus({ preventScroll: true });
     } else if (mounted.current) {
+      // Closed by choosing something: focus would be lost inside the hidden menu.
+      if (el.contains(document.activeElement)) anchor?.focus({ preventScroll: true });
       void dematerialize(el).then(() => {
         el.hidden = true;
       });
@@ -61,6 +63,7 @@ export function Popover({ open, onClose, anchor, label, children, className = ''
       ref={ref}
       hidden
       role="dialog"
+      data-spatial-scope={open ? '' : undefined}
       aria-label={label}
       className={`glass-dark absolute bottom-[calc(100%+12px)] right-0 z-40 max-h-[60dvh] w-72 overflow-y-auto rounded-[var(--radius-panel)] p-2 text-white ${className}`}
     >
@@ -84,7 +87,7 @@ export function MenuOption({ checked, onSelect, children, detail }: { checked: b
       role="radio"
       aria-checked={checked}
       onClick={onSelect}
-      className="press flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[0.9375rem] hover:bg-white/10 focus-visible:bg-white/10"
+      className="press tv-fill flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[0.9375rem] hover:bg-white/10 focus-visible:bg-white/10"
     >
       <span className={`size-1.5 shrink-0 rounded-full ${checked ? 'bg-accent' : 'bg-transparent'}`} aria-hidden />
       <span className="flex-1 truncate">{children}</span>

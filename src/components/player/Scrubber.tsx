@@ -36,6 +36,7 @@ export function Scrubber({ value, duration, buffered, previewPath, onSeek, onScr
   return (
     <div
       ref={wrap}
+      data-scrub
       className="group/scrub relative flex h-6 items-center"
       onPointerMove={onMove}
       onPointerLeave={() => setHover(null)}
@@ -50,7 +51,7 @@ export function Scrubber({ value, duration, buffered, previewPath, onSeek, onScr
           </div>
         </div>
       )}
-      <div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20 transition-[height] duration-150 group-hover/scrub:h-1.5" aria-hidden>
+      <div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20 transition-[height] duration-150 group-hover/scrub:h-1.5 group-focus-within/scrub:h-1.5" aria-hidden>
         <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: `${buf}%` }} />
         {hover && <div className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${(hover.x / (width || 1)) * 100}%` }} />}
         <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${pct}%` }} />

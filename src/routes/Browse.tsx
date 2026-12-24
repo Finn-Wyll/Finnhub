@@ -1,10 +1,10 @@
-import { CaretDown } from '@phosphor-icons/react';
 import { useEffect, useId, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTmdb } from '../app-context';
 import type { MediaType, SortKey } from '../core/models';
 import { Button } from '../components/Button';
 import { PosterCard, PosterSkeleton } from '../components/PosterCard';
+import { Select } from '../components/Select';
 import { EmptyState, ErrorState } from '../components/States';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useInfinite } from '../hooks/useInfinite';
@@ -70,38 +70,32 @@ export default function Browse({ type }: { type: MediaType }) {
   const visibleItems = list.items.filter((t) => t.posterPath);
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 pb-24 pt-24 md:px-12 md:pt-28">
+    <div className="mx-auto max-w-[var(--page-max)] page-x pb-24 pt-24 md:pt-28">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="t-title1">{activeGenre ? `${activeGenre.name} ${heading.toLowerCase()}` : heading}</h1>
         <div className="flex items-center gap-2">
           <label htmlFor={sortId} className="text-sm text-text-2">
             Sort
           </label>
-          <div className="relative">
-            <select
-              id={sortId}
-              value={sort}
-              onChange={(e) => update('sort', e.target.value === 'popularity.desc' ? null : e.target.value)}
-              className="press glass h-10 cursor-pointer appearance-none rounded-full pl-4 pr-10 text-sm font-medium text-text"
-            >
-              {SORTS.filter((s) => type === 'movie' || s.tv).map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-text-2" aria-hidden />
-          </div>
+          <Select
+            id={sortId}
+            label="Sort"
+            value={sort}
+            options={SORTS.filter((s) => type === 'movie' || s.tv)}
+            onChange={(v) => update('sort', v === 'popularity.desc' ? null : v)}
+            className="glass h-10 rounded-full pl-4 pr-10 text-sm font-medium text-text"
+          />
         </div>
       </div>
 
-      <div role="group" aria-label="Genre" className="rail -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+      <div role="group" aria-label="Genre" data-row="current" className="rail -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
         {[{ id: 0, name: 'All' }, ...(genres.data ?? [])].map((g) => {
           const active = (g.id || undefined) === genre;
           return (
             <button
               key={g.id}
               aria-pressed={active}
+              data-autofocus={active ? '' : undefined}
               onClick={() => update('genre', g.id ? String(g.id) : null)}
               className={`press h-9 shrink-0 rounded-full px-4 text-sm font-medium ${
                 active ? 'bg-text text-bg' : 'border border-line bg-surface text-text-2 hover:text-text'

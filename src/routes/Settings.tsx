@@ -2,6 +2,7 @@ import { Desktop, Moon, SpeakerHigh, Sun } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useApp, useWatchlist, type ThemePref } from '../app-context';
 import { Button } from '../components/Button';
+import { UpdateCheck } from '../components/UpdateCheck';
 import { KeyForm } from '../components/KeyForm';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { isMacSafari } from '../lib/browser';
@@ -24,7 +25,7 @@ export default function Settings() {
   const masked = credential ? `${credential.slice(0, 6)}…${credential.slice(-4)}` : '';
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-24 pt-24 md:px-12 md:pt-28">
+    <div className="mx-auto max-w-3xl page-x pb-24 pt-24 md:pt-28">
       <h1 className="t-title1">Settings</h1>
 
       <section aria-labelledby="appearance" className="mt-10 rounded-[var(--radius-panel)] border border-line bg-surface p-6">
@@ -110,6 +111,8 @@ export default function Settings() {
           </div>
         )}
       </section>
+
+      <UpdateCheck />
 
       <section aria-labelledby="data" className="mt-6 rounded-[var(--radius-panel)] border border-line bg-surface p-6">
         <h2 id="data" className="text-lg font-semibold">
