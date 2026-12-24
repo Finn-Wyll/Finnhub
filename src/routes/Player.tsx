@@ -35,6 +35,9 @@ import { isTV } from '../lib/input';
 import { SOURCE_ORDER, SOURCES, useVidfast, vidfastUrl, type Source } from '../lib/vidfast';
 import NotFound from './NotFound';
 
+/** Set once a TV viewer says sound already plays, so the "No sound?" offer stops appearing. */
+const SOUND_OK_KEY = 'finnhub:tv-sound-ok';
+
 /**
  * Player. VidFast plays the media in an iframe but ignores playback commands,
  * and clicks inside it open ad pop-ups (its ad script listens for mousedown). So the
@@ -462,6 +465,26 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   // The remote-mode tip shows for a few seconds, then gets out of the way of the video.
   const [remoteTip, setRemoteTip] = useState(false);
   const asked = useRef(0);
+  // Some TV browsers play with sound but the embed still reports muted. "Sound Is On" hides the
+  // offer for good on this device (a later reload there starts with sound too).
+  const [soundOk, setSoundOk] = useState(() => {
+    try {
+      return localStorage.getItem(SOUND_OK_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissSound = () => {
+    setSoundOk(true);
+    setSoundStep(null);
+    try {
+      localStorage.setItem(SOUND_OK_KEY, '1');
+    } catch {
+      /* private mode: hidden for this visit only */
+    }
+    // TV: back to our controls. Elsewhere: back to the embed, so its keys keep working.
+    (tv ? centreBtn.current : frameRef.current)?.focus({ preventScroll: true });
+  };
   const leaveRemote = useCallback(() => {
     setSoundStep(null);
     centreBtn.current?.focus({ preventScroll: true });
@@ -501,13 +524,14 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   // A new embed (after a skip or pause) starts muted again: offer sound again, but only the first
   // offer takes focus, so it never pulls the remote away from what the viewer was doing.
   useEffect(() => {
-    if (tv && soundStep === null && playingNow && status.muted === true) setSoundStep('ask');
-    if (soundStep === 'ask' && status.muted === false) setSoundStep(null);
-  }, [tv, soundStep, playingNow, status.muted]);
+    if (tv && !soundOk && soundStep === null && playingNow && status.muted === true) setSoundStep('ask');
+    if (soundStep === 'ask' && (status.muted === false || soundOk)) setSoundStep(null);
+  }, [tv, soundOk, soundStep, playingNow, status.muted]);
   useEffect(() => {
-    if (soundStep !== 'ask') return;
-    if (asked.current++ === 0) soundBtn.current?.focus({ preventScroll: true });
-  }, [soundStep]);
+    if (soundStep !== 'ask' || asked.current > 0 || !soundBtn.current) return;
+    asked.current = 1;
+    soundBtn.current.focus({ preventScroll: true });
+  }, [soundStep, chromeVisible]);
   useEffect(() => {
     if (soundStep !== 'remote') return;
     setRemoteTip(true);
@@ -542,9 +566,23 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   }, [notice]);
 
   // Sound hint: the embed started muted (the browser refused sound); M inside it unmutes without a click.
-  const mutedHint = !tv && playingNow && keysInEmbed && status.muted === true && !notice;
+  // It hides with the controls, and "Sound Is On" removes it for good (the embed can report muted
+  // while sound plays).
+  const mutedHint = !tv && !soundOk && chromeVisible && playingNow && keysInEmbed && status.muted === true && !notice;
   const hintRef = useRef<HTMLDivElement>(null);
   const [macSafari] = useState(isMacSafari);
+  const soundOnBtn = (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        dismissSound();
+      }}
+      className="press pointer-events-auto h-8 shrink-0 rounded-full bg-white/16 px-3 text-xs font-semibold hover:bg-white/24"
+    >
+      Sound Is On
+    </button>
+  );
   useEffect(() => {
     if (!mutedHint || !hintRef.current) return;
     const anim = enter(hintRef.current, { distance: -8 });
@@ -922,14 +960,15 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
         </div>
       )}
 
-      {tv && soundStep && (soundStep !== 'remote' || remoteTip) && (
+      {tv && soundStep && (soundStep === 'ask' ? chromeVisible : soundStep !== 'remote' || remoteTip) && (
         <div
           data-keep-keys
-          className="glass-dark absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-3 rounded-full py-2 pl-2 pr-5 md:top-6"
+          className={`glass-dark absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-3 rounded-full py-2 ${soundStep === 'ask' ? 'pl-5 pr-2' : 'pl-2 pr-5'} md:top-6`}
           role="status"
         >
           {soundStep === 'ask' ? (
             <>
+              <span className="text-sm text-white/80">No sound?</span>
               <button
                 ref={soundBtn}
                 type="button"
@@ -938,7 +977,13 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
               >
                 Turn On Sound
               </button>
-              <span className="text-sm text-white/80">The video started muted.</span>
+              <button
+                type="button"
+                onClick={dismissSound}
+                className="press h-10 rounded-full bg-white/16 px-4 text-sm font-semibold text-white"
+              >
+                Sound Is On
+              </button>
             </>
           ) : soundStep === 'press-up' ? (
             <>
@@ -963,19 +1008,21 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
             className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 w-[min(92vw,440px)] -translate-x-1/2 rounded-[var(--radius-panel)] px-4 py-3 md:top-6"
             role="status"
           >
-            <p className="flex items-center gap-2.5 text-sm font-medium">
+            <div className="flex items-center gap-2.5">
               <kbd className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-white/16 font-sans text-sm font-semibold">M</kbd>
-              Press M to turn on sound
-            </p>
+              <p className="flex-1 text-sm font-medium">Press M to turn on sound</p>
+              {soundOnBtn}
+            </div>
             <p className="mt-2 text-xs leading-relaxed text-white/75">
               To start with sound every time, choose Safari &gt; Settings for This Website&hellip;, then set Auto-Play to Allow All Auto-Play and reload. The steps are
               also in Settings.
             </p>
           </div>
         ) : (
-          <div ref={hintRef} className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full py-2 pl-2 pr-4 md:top-6" role="status">
+          <div ref={hintRef} className="glass-dark pointer-events-none absolute left-1/2 top-[max(20px,env(safe-area-inset-top))] z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full py-1.5 pl-2 pr-1.5 md:top-6" role="status">
             <kbd className="grid size-7 place-items-center rounded-[8px] bg-white/16 font-sans text-sm font-semibold">M</kbd>
-            <span className="text-sm">Press M to turn on sound</span>
+            <span className="pr-1 text-sm">Press M to turn on sound</span>
+            {soundOnBtn}
           </div>
         ))}
 

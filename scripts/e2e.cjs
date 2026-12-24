@@ -251,7 +251,37 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     assert(tp.url().includes('/watch/') && (await at()) === 'Pause', 'TV player: Back returns to our controls without leaving');
     await key('MediaPlayPause'); await tp.waitForTimeout(400);
     assert((await tp.locator('iframe').count()) === 0, 'TV player: the remote play/pause key works');
+    // Sound already on (the embed can report muted anyway): the offer can be dismissed for good,
+    // and it hides along with the controls.
+    await key('MediaPlayPause'); await tp.waitForTimeout(1600);
+    assert(await tp.getByText('No sound?').isVisible(), 'TV player: the sound offer shows again after a reload');
+    await tp.waitForTimeout(3500);
+    assert(!(await tp.getByText('No sound?').isVisible()), 'TV player: the sound offer hides with the controls');
+    await key('ArrowDown'); await tp.locator('button', { hasText: 'Sound Is On' }).focus(); await key('Enter');
+    assert(!(await tp.getByText('No sound?').isVisible()) && (await at()) === 'Pause', 'TV player: Sound Is On dismisses the offer and returns focus');
+    await key('MediaPlayPause'); await key('MediaPlayPause'); await tp.waitForTimeout(1600);
+    assert(!(await tp.getByText('No sound?').isVisible()), 'TV player: once dismissed, the offer stays away');
     await tvCtx.close();
+  }
+  // The Press M hint hides with the controls and can be dismissed for good.
+  {
+    const hc = await b.newContext({ viewport: { width: 1280, height: 800 } });
+    await hc.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
+    const hp = await hc.newPage(); hp.on('pageerror', (e) => errs.push(e.message));
+    const hint = () => hp.getByText('Press M to turn on sound').isVisible();
+    await hp.goto(base + '/watch/movie/1001'); await hp.waitForTimeout(500);
+    await hp.locator('button[aria-label="Play"]').first().click(); await hp.mouse.move(5, 400); await hp.waitForTimeout(1800);
+    assert(await hint(), 'Press M hint shows on a muted start');
+    await hp.waitForTimeout(3500);
+    assert(!(await hint()), 'Press M hint hides with the controls');
+    await hp.mouse.move(640, 300); await hp.waitForTimeout(400);
+    assert(await hint(), 'Press M hint comes back with the controls');
+    await hp.getByRole('button', { name: 'Sound Is On' }).click(); await hp.waitForTimeout(400);
+    assert(!(await hint()) && await hp.locator('iframe').evaluate((f) => document.activeElement === f), 'Sound Is On removes the hint and gives the keys back to the embed');
+    await hp.reload(); await hp.waitForTimeout(500);
+    await hp.locator('button[aria-label="Play"]').first().click(); await hp.waitForTimeout(1800);
+    assert(!(await hint()), 'once dismissed, the Press M hint stays away');
+    await hc.close();
   }
   // Second source: VidCore. A title VidFast cannot play falls back to it automatically.
   await p.goto(base + '/watch/movie/1002'); await p.waitForTimeout(500);
