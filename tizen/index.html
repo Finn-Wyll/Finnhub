@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Finnhub</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #09090b; color: #fafafa; font: 500 28px/1.4 system-ui, sans-serif; }
+    body { display: grid; place-items: center; text-align: center; }
+    p { margin: 0; color: #a1a1aa; }
+  </style>
+</head>
+<body>
+  <div>
+    <p id="msg">Opening Finnhub&hellip;</p>
+  </div>
+  <script>
+    // The app is the live site: updates reach the TV without reinstalling.
+    // ?app=tizen tells the site it runs inside this wrapper (so it handles the remote's Back key).
+    var SITE = 'https://finnhub.finnleyzenzo.workers.dev/?app=tizen';
+    if (navigator.onLine === false) {
+      document.getElementById('msg').textContent = 'No internet connection. Check the TV network, then open Finnhub again.';
+    } else {
+      location.replace(SITE);
+    }
+  </script>
+</body>
+</html>

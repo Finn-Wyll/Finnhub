@@ -263,6 +263,27 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
     assert(!(await tp.getByText('No sound?').isVisible()), 'TV player: once dismissed, the offer stays away');
     await tvCtx.close();
   }
+  // Samsung TV app (tizen/): opened with ?app=tizen, the remote's Back key (10009) is ours to handle.
+  {
+    const sc = await b.newContext({ userAgent: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) 94.0.4606.31/7.0 TV Safari/537.36', viewport: { width: 960, height: 540 } });
+    await sc.route('https://vidfast.vc/**', (r) => r.fulfill({ contentType: 'text/html', body: FAKE_VIDFAST }));
+    await sc.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<html></html>' }));
+    const sp = await sc.newPage(); sp.on('pageerror', (e) => errs.push(e.message));
+    const back = () => sp.evaluate(() => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true, cancelable: true })));
+    await sp.goto(base + '/?app=tizen'); await sp.waitForTimeout(1200);
+    assert(await sp.evaluate(() => document.documentElement.dataset.app === 'tizen' && document.documentElement.hasAttribute('data-tv') && !location.search.includes('app=')), 'Samsung app: detected as a TV app, and the marker is dropped from the URL');
+    await back(); await sp.waitForTimeout(300);
+    assert(new URL(sp.url()).pathname === '/', 'Samsung app: Back on the first page stays in the app');
+    await sp.locator('a[href^="/title/"]').first().focus(); await sp.keyboard.press('Enter'); await sp.waitForTimeout(800);
+    assert(/^\/title\//.test(new URL(sp.url()).pathname), 'Samsung app: OK opens a title');
+    await back(); await sp.waitForTimeout(600);
+    assert(new URL(sp.url()).pathname === '/', 'Samsung app: Back goes back a page');
+    await sp.goto(base + '/watch/tv/3002/1/1'); await sp.waitForTimeout(1200);
+    await sp.keyboard.press('Enter'); await sp.waitForTimeout(1600);
+    await sp.keyboard.press('Enter'); await sp.waitForTimeout(250); await sp.keyboard.press('ArrowUp'); await sp.waitForTimeout(800);
+    assert(await sp.evaluate(() => document.activeElement?.tagName !== 'IFRAME' && location.pathname.startsWith('/watch/')), 'Samsung app: after sound is on the remote comes straight back (the embed would swallow Back)');
+    await sc.close();
+  }
   // The Press M hint hides with the controls and can be dismissed for good.
   {
     const hc = await b.newContext({ viewport: { width: 1280, height: 800 } });

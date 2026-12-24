@@ -21,6 +21,50 @@ export function isTV(): boolean {
   return tv;
 }
 
+const APP_KEY = 'finnhub:app';
+let app: string | null | undefined;
+
+/** Running inside the Samsung TV (Tizen) wrapper app in tizen/, which opens the site with ?app=tizen. */
+export function isTizenApp(): boolean {
+  if (app === undefined) {
+    try {
+      const url = new URL(location.href);
+      if (url.searchParams.get('app') === 'tizen') {
+        sessionStorage.setItem(APP_KEY, 'tizen');
+        url.searchParams.delete('app');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      }
+      app = sessionStorage.getItem(APP_KEY);
+    } catch {
+      app = null;
+    }
+  }
+  return app === 'tizen';
+}
+
+/**
+ * The Samsung remote's Back key (keyCode 10009). A browser handles it itself, but inside the
+ * wrapper app nothing does, so: close what is open (a dialog, menu or the episode list), else go
+ * back a page. On the first page it does nothing, so Back never leaves the app by accident
+ * (Home or Exit on the remote does).
+ */
+function onTizenBack(e: KeyboardEvent) {
+  if (e.keyCode !== 10009 && e.key !== 'XF86Back') return;
+  e.preventDefault();
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) {
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    return;
+  }
+  const a = document.activeElement;
+  const open = document.querySelector('[role="dialog"]:not([hidden]), aside[aria-label="Episodes"]:not([hidden])');
+  if (open || (a instanceof HTMLInputElement && a.value)) {
+    (a ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return;
+  }
+  if ((history.state?.idx ?? 0) > 0) history.back();
+}
+
 export type Modality = 'pointer' | 'keys';
 let modality: Modality = 'pointer';
 export const currentModality = () => modality;
@@ -33,6 +77,10 @@ export function initInput() {
     modality = 'keys';
   }
   root.dataset.input = modality;
+  if (isTizenApp()) {
+    root.dataset.app = 'tizen';
+    window.addEventListener('keydown', onTizenBack);
+  }
   const set = (m: Modality) => {
     if (m === modality) return;
     modality = m;

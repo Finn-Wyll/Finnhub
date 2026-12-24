@@ -31,7 +31,7 @@ import { useQuery } from '../hooks/useQuery';
 import { clock } from '../lib/format';
 import { enter, prefersReducedMotion, springs } from '../lib/motion';
 import { isMacSafari } from '../lib/browser';
-import { isTV } from '../lib/input';
+import { isTizenApp, isTV } from '../lib/input';
 import { SOURCE_ORDER, SOURCES, useVidfast, vidfastUrl, type Source } from '../lib/vidfast';
 import NotFound from './NotFound';
 
@@ -465,6 +465,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   // The remote-mode tip shows for a few seconds, then gets out of the way of the video.
   const [remoteTip, setRemoteTip] = useState(false);
   const asked = useRef(0);
+  const [tizenApp] = useState(isTizenApp);
   // Some TV browsers play with sound but the embed still reports muted. "Sound Is On" hides the
   // offer for good on this device (a later reload there starts with sound too).
   const [soundOk, setSoundOk] = useState(() => {
@@ -501,7 +502,12 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
   useEffect(() => {
     if (soundStep !== 'press-up') return;
     if (status.muted === false) {
-      setSoundStep('remote');
+      // In the Samsung app the embed would swallow the remote's Back key (no browser to catch it),
+      // so take the remote straight back once sound is on instead of staying in remote mode.
+      if (tizenApp) {
+        if (window.history.state?.finnhubRemote) window.history.back();
+        else leaveRemote();
+      } else setSoundStep('remote');
       return;
     }
     // No Up within a few seconds: take the remote back (and drop the extra history step).
@@ -510,7 +516,7 @@ function PlayerView({ type, id, season, episode }: { type: MediaType; id: number
       else leaveRemote();
     }, 8000);
     return () => window.clearTimeout(t);
-  }, [soundStep, status.muted, leaveRemote]);
+  }, [soundStep, status.muted, leaveRemote, tizenApp]);
   useEffect(() => {
     if (!tv) return;
     const onPop = () => {
