@@ -196,6 +196,26 @@ export class TmdbClient {
     return toEpisodes(raw);
   }
 
+  /**
+   * Every episode of the given seasons, for searching by title (TMDB has no episode search).
+   * Seasons ride on the series request as `append_to_response=season/N`, which TMDB caps at
+   * 20 per request, so even a long-running series takes one or two requests.
+   */
+  async allEpisodes(tvId: number, seasonNumbers: number[], signal?: AbortSignal): Promise<Episode[]> {
+    const chunks: number[][] = [];
+    for (let i = 0; i < seasonNumbers.length; i += 20) chunks.push(seasonNumbers.slice(i, i + 20));
+    const pages = await Promise.all(
+      chunks.map((chunk) =>
+        this.request<Record<string, RawSeason | undefined>>(
+          `/tv/${tvId}`,
+          { append_to_response: chunk.map((n) => `season/${n}`).join(',') },
+          signal,
+        ).then((raw) => chunk.flatMap((n) => (raw[`season/${n}`] ? toEpisodes(raw[`season/${n}`]!) : []))),
+      ),
+    );
+    return pages.flat();
+  }
+
   async search(query: string, page = 1, signal?: AbortSignal): Promise<Page<SearchResult>> {
     const raw = await this.request<RawList<RawTitle | RawPerson>>(
       '/search/multi',

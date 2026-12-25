@@ -128,6 +128,18 @@ const assert = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 
   await p.goto(base + '/title/tv/3003'); await p.waitForTimeout(1200);
   await p.getByLabel('Season').selectOption('2'); await p.waitForTimeout(800);
   assert(p.url().includes('season=2'), 'season in URL');
+  // Episode search covers every season, by title or by code.
+  const epSearch = p.getByLabel('Search episodes by title');
+  await epSearch.fill('low tide'); await p.waitForTimeout(800);
+  const hits = p.locator('section[aria-labelledby="episodes-heading"] a[href^="/watch/tv/3003/"]');
+  assert(await hits.count() === 4, 'episode search finds the title in all 4 seasons');
+  assert(await p.locator('a[href="/watch/tv/3003/4/3"]').isVisible(), 'episode search reaches a season other than the one picked');
+  await epSearch.fill('s3e5'); await p.waitForTimeout(300);
+  assert(await hits.count() === 1 && await p.locator('a[href="/watch/tv/3003/3/5"]').isVisible(), 'episode code S3E5 finds one episode');
+  await epSearch.fill('zzqx'); await p.waitForTimeout(300);
+  assert(await p.getByText('No episodes match').first().isVisible(), 'episode search shows an empty state');
+  await epSearch.press('Escape'); await p.waitForTimeout(300);
+  assert(await epSearch.inputValue() === '' && await hits.count() === 8, 'Escape clears episode search back to the season');
   await p.locator('a[href="/watch/tv/3003/2/3"]').click(); await p.waitForTimeout(1200);
   assert(await p.getByText('S2 E3').first().isVisible(), 'player opened on S2E3');
   // Player: the embed ignores commands, so our controls drive it by reloading it at the right second,

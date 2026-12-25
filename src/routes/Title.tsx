@@ -1,16 +1,16 @@
-import { ArrowSquareOut, CaretDown, FilmReel, Play } from '@phosphor-icons/react';
+import { ArrowSquareOut, CaretDown, FilmReel, MagnifyingGlass, Play, X } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useProgress, useTmdb } from '../app-context';
 import { episodeKey, isFinished, progressKey, watchedShare } from '../core/progress';
 import { useContinue } from '../hooks/useContinue';
-import type { MediaType, TitleDetail, Video } from '../core/models';
-import { IconButton, LinkButton } from '../components/Button';
+import type { Episode, MediaType, TitleDetail, Video } from '../core/models';
+import { Button, IconButton, LinkButton } from '../components/Button';
 import { Img } from '../components/Img';
 import { PosterCard } from '../components/PosterCard';
 import { RAIL_CARD, Rail } from '../components/Rail';
 import { Rating } from '../components/Rating';
-import { ErrorState } from '../components/States';
+import { EmptyState, ErrorState } from '../components/States';
 import { TrailerDialog } from '../components/TrailerDialog';
 import { WatchlistButton } from '../components/WatchlistButton';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -278,16 +278,83 @@ function VideoCard({ video, onOpen }: { video: Video; onOpen: (origin: HTMLEleme
   );
 }
 
+/** Lowercase and strip accents, so "cafe" finds "Café". */
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Most search results shown at once; a broad word in a long series can match hundreds. */
+const MAX_MATCHES = 50;
+
+/**
+ * Matches an episode against what was typed: every word must appear in the title,
+ * or the text is an episode code such as "s2e3", "S2 E3" or "2x3".
+ */
+function matchEpisodes(episodes: Episode[], query: string): Episode[] {
+  const code = query.trim().match(/^s?(\d{1,3})\s*[ex]\s*(\d{1,4})$/i);
+  if (code) {
+    const [s, e] = [Number(code[1]), Number(code[2])];
+    return episodes.filter((ep) => ep.seasonNumber === s && ep.episodeNumber === e);
+  }
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return episodes.filter((ep) => {
+    const name = fold(ep.name);
+    return words.every((w) => name.includes(w));
+  });
+}
+
 function Seasons({ t }: { t: TitleDetail }) {
   const client = useTmdb();
   const [params, setParams] = useSearchParams();
   const selectId = useId();
+  const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const searching = query.trim().length > 0;
   const requested = Number(params.get('season'));
   const season = t.seasons.find((s) => s.seasonNumber === requested) ?? t.seasons[0];
   const { data: episodes, error, retry, loading } = useQuery((s) => client.season(t.id, season.seasonNumber, s), [t.id, season.seasonNumber]);
-  const list = useEnter<HTMLOListElement>('[data-ep]', `${season.seasonNumber}-${episodes?.length ?? 0}`, { stagger: 30 });
+  // Every season loads on the first keystroke; the client caches it, so later searches are instant.
+  const everything = useQuery(
+    (s) => client.allEpisodes(t.id, t.seasons.map((x) => x.seasonNumber), s),
+    [t.id],
+    searching,
+  );
+  const matches = searching && everything.data ? matchEpisodes(everything.data, query) : [];
+  const list = useEnter<HTMLOListElement>(
+    '[data-ep]',
+    searching ? `search-${everything.data ? 'ready' : 'loading'}` : `${season.seasonNumber}-${episodes?.length ?? 0}`,
+    { stagger: 30 },
+  );
   const { all } = useProgress();
   const saved = all[progressKey('tv', t.id)];
+  const seasonLoading = loading && (!episodes || episodes[0]?.seasonNumber !== season.seasonNumber);
+  const multi = t.seasons.length > 1;
+
+  const skeleton = Array.from({ length: 4 }, (_, i) => (
+    <li key={i} className="grid grid-cols-[132px_minmax(0,1fr)] gap-4 p-2 sm:grid-cols-[176px_minmax(0,1fr)]" aria-hidden>
+      <div className="skeleton aspect-video rounded-[10px]" />
+      <div className="py-1">
+        <div className="skeleton h-4 w-2/3 rounded-full" />
+        <div className="skeleton mt-2 h-3 w-1/3 rounded-full" />
+        <div className="skeleton mt-3 h-3 w-full rounded-full" />
+      </div>
+    </li>
+  ));
+  const row = (ep: Episode) => (
+    <EpisodeRow key={ep.id} t={t} ep={ep} progress={saved?.show_progress?.[episodeKey(ep.seasonNumber, ep.episodeNumber)]?.progress} showSeason={searching && multi} />
+  );
+
+  const status = !searching
+    ? ''
+    : everything.error
+      ? ''
+      : !everything.data
+        ? 'Searching episodes…'
+        : matches.length === 0
+          ? `No episodes match “${query.trim()}”`
+          : matches.length > MAX_MATCHES
+            ? `Showing ${MAX_MATCHES} of ${matches.length} episodes. Keep typing to narrow it down.`
+            : `${plural(matches.length, 'episode')} ${multi ? 'across all seasons' : ''}`.trim();
 
   return (
     <section aria-labelledby="episodes-heading" className="px-4 md:px-12">
@@ -295,91 +362,158 @@ function Seasons({ t }: { t: TitleDetail }) {
         <h2 id="episodes-heading" className="t-title2">
           Episodes
         </h2>
-        {t.seasons.length > 1 ? (
-          <div className="relative">
-            <label htmlFor={selectId} className="sr-only">
-              Season
+        <div className="flex flex-wrap items-center gap-3">
+          <form role="search" onSubmit={(e) => e.preventDefault()} className="glass relative h-10 w-full rounded-full text-sm sm:w-64">
+            <label htmlFor={searchId} className="sr-only">
+              Search episodes by title
             </label>
-            <select
-              id={selectId}
-              value={season.seasonNumber}
-              onChange={(e) => {
-                const next = new URLSearchParams(params);
-                next.set('season', e.target.value);
-                setParams(next, { replace: true, preventScrollReset: true });
+            <MagnifyingGlass size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-2" aria-hidden />
+            <input
+              id={searchId}
+              ref={searchInput}
+              type="search"
+              inputMode="search"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setQuery('');
+                }
               }}
-              className="press glass h-10 cursor-pointer appearance-none rounded-full pl-4 pr-10 text-sm font-medium text-text"
-            >
-              {t.seasons.map((s) => (
-                <option key={s.seasonNumber} value={s.seasonNumber}>
-                  {s.name} ({s.episodeCount})
-                </option>
-              ))}
-            </select>
-            <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-text-2" aria-hidden />
-          </div>
-        ) : (
-          <p className="text-sm text-text-2">{season.name}</p>
-        )}
+              placeholder="Find an episode…"
+              className="size-full rounded-full bg-transparent pl-10 pr-10 text-text outline-none placeholder:text-text-2 focus-visible:shadow-[0_0_0_2px_var(--accent)] [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear episode search"
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}
+                className="press absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
+              >
+                <X size={12} weight="bold" aria-hidden />
+              </button>
+            )}
+          </form>
+          {multi ? (
+            <div className="relative">
+              <label htmlFor={selectId} className="sr-only">
+                Season
+              </label>
+              <select
+                id={selectId}
+                value={season.seasonNumber}
+                onChange={(e) => {
+                  // Picking a season means browsing it, so leave search.
+                  setQuery('');
+                  const next = new URLSearchParams(params);
+                  next.set('season', e.target.value);
+                  setParams(next, { replace: true, preventScrollReset: true });
+                }}
+                className="press glass h-10 cursor-pointer appearance-none rounded-full pl-4 pr-10 text-sm font-medium text-text"
+              >
+                {t.seasons.map((s) => (
+                  <option key={s.seasonNumber} value={s.seasonNumber}>
+                    {s.name} ({s.episodeCount})
+                  </option>
+                ))}
+              </select>
+              <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-text-2" aria-hidden />
+            </div>
+          ) : (
+            <p className="text-sm text-text-2">{season.name}</p>
+          )}
+        </div>
       </div>
 
-      {error ? (
+      <p role="status" className={searching && everything.data && matches.length > 0 ? 'mt-4 text-sm text-text-2' : 'sr-only'}>
+        {status}
+      </p>
+
+      {searching ? (
+        everything.error ? (
+          <div className="mt-5">
+            <ErrorState error={everything.error} onRetry={everything.retry} />
+          </div>
+        ) : everything.data && matches.length === 0 ? (
+          <EmptyState
+            title={`No episodes match “${query.trim()}”`}
+            body="Check the spelling, or try a code like S1E2."
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}
+              >
+                Clear Search
+              </Button>
+            }
+          />
+        ) : (
+          <ol ref={list} className="mt-3 grid gap-x-6 gap-y-3 lg:grid-cols-2" aria-busy={!everything.data}>
+            {everything.data ? matches.slice(0, MAX_MATCHES).map(row) : skeleton}
+          </ol>
+        )
+      ) : error ? (
         <div className="mt-5">
           <ErrorState error={error} onRetry={retry} />
         </div>
       ) : (
         <ol ref={list} className="mt-5 grid gap-x-6 gap-y-3 lg:grid-cols-2" aria-busy={loading}>
-          {(loading && (!episodes || episodes[0]?.seasonNumber !== season.seasonNumber)
-            ? Array.from({ length: 4 }, () => null)
-            : episodes ?? []
-          ).map((ep, i) =>
-            ep ? (() => {
-              const p = saved?.show_progress?.[episodeKey(ep.seasonNumber, ep.episodeNumber)]?.progress;
-              const share = isFinished(p) ? 1 : watchedShare(p);
-              return (
-              <li key={ep.id} data-ep>
-                <Link
-                  to={`/watch/tv/${t.id}/${ep.seasonNumber}/${ep.episodeNumber}`}
-                  className="press group grid grid-cols-[132px_minmax(0,1fr)] gap-4 rounded-[var(--radius-card)] p-2 hover:bg-surface sm:grid-cols-[176px_minmax(0,1fr)]"
-                >
-                  <div className="relative aspect-video overflow-hidden rounded-[10px] bg-surface-2">
-                    <Img path={ep.stillPath ?? t.backdropPath} size="w300" alt="" fallback={`${ep.episodeNumber}`} className="size-full" />
-                    {share > 0 && (
-                      <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden>
-                        <div className="h-full bg-accent" style={{ width: `${share * 100}%` }} />
-                      </div>
-                    )}
-                    <span className="glass-dark absolute inset-0 m-auto grid size-9 place-items-center rounded-full text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                      <Play size={14} weight="fill" aria-hidden />
-                    </span>
-                  </div>
-                  <div className="min-w-0 py-1">
-                    <p className="truncate font-medium">
-                      <span className="text-text-3 tnum">{ep.episodeNumber}.</span> {ep.name}
-                      {share > 0 && <span className="sr-only">{share === 1 ? ', watched' : `, ${Math.round(share * 100)}% watched`}</span>}
-                    </p>
-                    <p className="mt-0.5 text-sm text-text-3 tnum">
-                      {[runtime(ep.runtime), longDate(ep.airDate)].filter(Boolean).join(', ')}
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-sm text-text-2">{ep.overview || 'No description yet.'}</p>
-                  </div>
-                </Link>
-              </li>
-              );
-            })() : (
-              <li key={i} className="grid grid-cols-[132px_minmax(0,1fr)] gap-4 p-2 sm:grid-cols-[176px_minmax(0,1fr)]" aria-hidden>
-                <div className="skeleton aspect-video rounded-[10px]" />
-                <div className="py-1">
-                  <div className="skeleton h-4 w-2/3 rounded-full" />
-                  <div className="skeleton mt-2 h-3 w-1/3 rounded-full" />
-                  <div className="skeleton mt-3 h-3 w-full rounded-full" />
-                </div>
-              </li>
-            ),
-          )}
+          {seasonLoading ? skeleton : (episodes ?? []).map(row)}
         </ol>
       )}
     </section>
+  );
+}
+
+function EpisodeRow({ t, ep, progress, showSeason }: { t: TitleDetail; ep: Episode; progress: Parameters<typeof watchedShare>[0]; showSeason: boolean }) {
+  const share = isFinished(progress) ? 1 : watchedShare(progress);
+  return (
+    <li data-ep>
+      <Link
+        to={`/watch/tv/${t.id}/${ep.seasonNumber}/${ep.episodeNumber}`}
+        className="press group grid grid-cols-[132px_minmax(0,1fr)] gap-4 rounded-[var(--radius-card)] p-2 hover:bg-surface sm:grid-cols-[176px_minmax(0,1fr)]"
+      >
+        <div className="relative aspect-video overflow-hidden rounded-[10px] bg-surface-2">
+          <Img path={ep.stillPath ?? t.backdropPath} size="w300" alt="" fallback={`${ep.episodeNumber}`} className="size-full" />
+          {share > 0 && (
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden>
+              <div className="h-full bg-accent" style={{ width: `${share * 100}%` }} />
+            </div>
+          )}
+          <span className="glass-dark absolute inset-0 m-auto grid size-9 place-items-center rounded-full text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Play size={14} weight="fill" aria-hidden />
+          </span>
+        </div>
+        <div className="min-w-0 py-1">
+          <p className="truncate font-medium">
+            {showSeason ? (
+              <span className="text-text-3 tnum">
+                <span aria-hidden>S{ep.seasonNumber} E{ep.episodeNumber}</span>
+                <span className="sr-only">Season {ep.seasonNumber}, episode {ep.episodeNumber}:</span>
+              </span>
+            ) : (
+              <span className="text-text-3 tnum">{ep.episodeNumber}.</span>
+            )}{' '}
+            {ep.name}
+            {share > 0 && <span className="sr-only">{share === 1 ? ', watched' : `, ${Math.round(share * 100)}% watched`}</span>}
+          </p>
+          <p className="mt-0.5 text-sm text-text-3 tnum">{[runtime(ep.runtime), longDate(ep.airDate)].filter(Boolean).join(', ')}</p>
+          <p className="mt-1 line-clamp-2 text-sm text-text-2">{ep.overview || 'No description yet.'}</p>
+        </div>
+      </Link>
+    </li>
   );
 }
 

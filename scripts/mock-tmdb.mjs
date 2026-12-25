@@ -222,7 +222,13 @@ const server = http.createServer((req, res) => {
     if ((m = route.match(/^\/tv\/(\d+)\/season\/(\d+)$/))) return json(season(Number(m[1]), Number(m[2])));
     if ((m = route.match(/^\/(movie|tv)\/(\d+)$/))) {
       const d = detail(m[1], Number(m[2]));
-      return d ? json(d) : json({ status_message: 'Not found' }, 404);
+      if (!d) return json({ status_message: 'Not found' }, 404);
+      // Like TMDB, seasons can ride along as append_to_response=season/N.
+      for (const part of (url.searchParams.get('append_to_response') ?? '').split(',')) {
+        const s = part.match(/^season\/(\d+)$/);
+        if (m[1] === 'tv' && s) d[part] = season(Number(m[2]), Number(s[1]));
+      }
+      return json(d);
     }
     if (route === '/search/multi') {
       const q = (url.searchParams.get('query') ?? '').toLowerCase();
